@@ -53,7 +53,7 @@ export const Switch: React.FC<SwitchProps> = ({
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
       title={title}
-      className={`relative inline-flex ${trackSize} shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden disabled:opacity-40 disabled:cursor-not-allowed ${
+      className={`relative inline-flex ${trackSize} shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 disabled:opacity-40 disabled:cursor-not-allowed ${
         checked ? activeBgClasses[theme] : 'bg-white/10'
       }`}
     >

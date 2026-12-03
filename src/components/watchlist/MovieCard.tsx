@@ -106,7 +106,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({ item, onDelete }) => {
   return (
     <div
       onClick={handleCardClick}
-      className={`group relative flex flex-col bg-[#131622] border rounded-xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-black/50 cursor-pointer ${
+      className={`movie-card-cv group relative flex flex-col bg-[#131622] border rounded-xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-black/50 cursor-pointer ${
         isWatched
           ? 'border-white/5 opacity-75 hover:opacity-100 hover:border-purple-500/30'
           : 'border-white/8 hover:border-white/20'

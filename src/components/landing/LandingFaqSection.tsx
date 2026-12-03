@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 export interface FaqItem {
   q: string;
@@ -8,8 +8,8 @@ export interface FaqItem {
 
 export interface LandingFaqSectionProps {
   faqs: FaqItem[];
-  openFaq: number | null;
-  setOpenFaq: (idx: number | null) => void;
+  openFaq?: number | null;
+  setOpenFaq?: (idx: number | null) => void;
 }
 
 export const LandingFaqSection: React.FC<LandingFaqSectionProps> = ({
@@ -29,27 +29,33 @@ export const LandingFaqSection: React.FC<LandingFaqSectionProps> = ({
       </div>
 
       <div className="divide-y divide-white/10 rounded-2xl bg-[#141624] border border-white/10 overflow-hidden shadow-xl">
-        {faqs.map((faq, idx) => {
-          const isOpen = openFaq === idx;
-          return (
-            <div key={idx} className="transition-colors">
-              <button
-                onClick={() => setOpenFaq(isOpen ? null : idx)}
-                className="w-full p-4 sm:p-5 flex items-center justify-between gap-4 text-left hover:bg-white/2 cursor-pointer"
-              >
-                <span className="text-sm font-semibold text-white">{faq.q}</span>
-                <span className="text-gray-400 shrink-0">
-                  {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                </span>
-              </button>
-              {isOpen && (
-                <div className="px-4 sm:px-5 pb-5 text-xs text-gray-300 leading-relaxed animate-fadeIn">
-                  {faq.a}
-                </div>
-              )}
+        {faqs.map((faq, idx) => (
+          <details
+            key={idx}
+            name="faq"
+            open={openFaq === idx}
+            onToggle={(e) => {
+              if (!setOpenFaq) return;
+              const isNowOpen = e.currentTarget.open;
+              if (isNowOpen) {
+                setOpenFaq(idx);
+              } else if (openFaq === idx) {
+                setOpenFaq(null);
+              }
+            }}
+            className="group transition-colors"
+          >
+            <summary className="list-none [&::-webkit-details-marker]:hidden w-full p-4 sm:p-5 flex items-center justify-between gap-4 text-left hover:bg-white/2 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-purple-400">
+              <span className="text-sm font-semibold text-white">{faq.q}</span>
+              <span className="text-gray-400 shrink-0 transition-transform duration-200 group-open:rotate-180">
+                <ChevronDown size={18} aria-hidden="true" />
+              </span>
+            </summary>
+            <div className="px-4 sm:px-5 pb-5 text-xs text-gray-300 leading-relaxed">
+              {faq.a}
             </div>
-          );
-        })}
+          </details>
+        ))}
       </div>
     </section>
   );

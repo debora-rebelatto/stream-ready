@@ -109,7 +109,7 @@ export function sortWatchlistItems(
   items: WatchlistItem[],
   sortBy: WatchlistSortOption
 ): WatchlistItem[] {
-  return [...items].sort((a, b) => {
+  return items.toSorted((a, b) => {
     switch (sortBy) {
       case 'added_asc': {
         const da = a.addedAt ? new Date(a.addedAt).getTime() : 0;
