@@ -41,7 +41,12 @@ function enrichItemForUser(item, userId) {
 }
 
 async function listUserItems({ authKey, userId, filter, tab, listId }) {
-  await userRepository.ensureLoaded(Boolean(process.env.VERCEL));
+  await userRepository.ensureLoaded();
+  if (userId && process.env.VERCEL) {
+    // Serverless instances keep separate caches: refresh only this user's rows (a few KB)
+    // instead of re-downloading the whole database on every dashboard load.
+    await userRepository.refreshUser(userId);
+  }
 
   if (!authKey || !userId) {
     return {
