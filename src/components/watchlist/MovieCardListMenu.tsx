@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Check, X } from 'lucide-react';
 import type { CustomList } from '../../models';
 import { ListIcon } from '../common';
@@ -18,8 +18,41 @@ export const MovieCardListMenu: React.FC<MovieCardListMenuProps> = ({
   onToggleList,
   onClose,
 }) => {
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const supportsPopover =
+    typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
+
   useEffect(() => {
-    if (!isOpen) return;
+    const el = popoverRef.current;
+    if (!el || !supportsPopover || typeof el.showPopover !== 'function') return;
+
+    if (isOpen) {
+      if (!el.matches(':popover-open')) {
+        el.showPopover();
+      }
+    } else if (el.matches(':popover-open')) {
+      el.hidePopover();
+    }
+  }, [isOpen, supportsPopover]);
+
+  useEffect(() => {
+    const el = popoverRef.current;
+    if (!el || !supportsPopover) return;
+
+    const handleToggle = (e: Event) => {
+      const toggleEvent = e as ToggleEvent;
+      if (toggleEvent.newState === 'closed' && isOpen) {
+        onClose();
+      }
+    };
+
+    el.addEventListener('toggle', handleToggle);
+    return () => el.removeEventListener('toggle', handleToggle);
+  }, [isOpen, onClose, supportsPopover]);
+
+  // Fallback for browsers/test environments without native Popover API
+  useEffect(() => {
+    if (!isOpen || supportsPopover) return;
     const handleOutsideClick = () => onClose();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -30,15 +63,20 @@ export const MovieCardListMenu: React.FC<MovieCardListMenuProps> = ({
       window.removeEventListener('click', handleOutsideClick);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, supportsPopover]);
 
-  if (!isOpen) return null;
+  if (!supportsPopover && !isOpen) return null;
 
   return (
     <div
+      ref={popoverRef}
+      {...(supportsPopover ? { popover: 'auto' } : {})}
       onClick={(e) => e.stopPropagation()}
-      className="absolute top-11 left-2 right-2 z-40 bg-[#141726]/95 border border-purple-500/30 rounded-xl p-2.5 shadow-2xl backdrop-blur-xl animate-in fade-in duration-150"
-      role="dialog"
+      className={
+        supportsPopover
+          ? 'm-auto w-72 max-w-[calc(100vw-2rem)] bg-[#141726]/95 border border-purple-500/30 rounded-xl p-3 shadow-2xl backdrop-blur-xl text-inherit backdrop:bg-black/40'
+          : 'absolute top-11 left-2 right-2 z-40 bg-[#141726]/95 border border-purple-500/30 rounded-xl p-2.5 shadow-2xl backdrop-blur-xl animate-in fade-in duration-150'
+      }
       aria-label="Organize in custom lists"
     >
       <div className="text-[11px] font-semibold text-gray-300 px-1 py-1 border-b border-white/10 mb-2 flex items-center justify-between">

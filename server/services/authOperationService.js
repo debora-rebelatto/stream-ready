@@ -25,10 +25,8 @@ function triggerPostLoginBackgroundSync(authKey, baseUrl, userId) {
 }
 
 async function authenticateUser({ email, password, authKey, baseUrl }) {
-  const forceRefresh = Boolean(process.env.VERCEL);
-
   if (authKey) {
-    await userRepository.ensureLoaded(forceRefresh);
+    await userRepository.ensureLoaded();
     const user = await userRepository.resolveUser(authKey, getUserInfo);
     if (!user || !user.email) {
       const err = new Error('Invalid or expired authentication key (AuthKey)');
@@ -57,7 +55,7 @@ async function authenticateUser({ email, password, authKey, baseUrl }) {
 
   const [authResult] = await Promise.all([
     loginStremio(email, password),
-    userRepository.ensureLoaded(forceRefresh),
+    userRepository.ensureLoaded(),
   ]);
   if (!authResult.success) {
     const err = new Error(authResult.error || 'Authentication failed');

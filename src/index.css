@@ -7,6 +7,9 @@
   }
 
   :root {
+    color-scheme: dark;
+    accent-color: #7b42f6;
+
     /* Surface & Background Tokens */
     --bg-main: #0c0d14;
     --bg-elevated: #0e101a;
@@ -77,5 +80,27 @@
 
 .pulse-btn {
   animation: gentle-pulse 3s infinite;
+}
+
+/* Native modal scroll containment (prevent page scroll under modal) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Defer off-screen movie card layout/paint in large watchlists */
+.movie-card-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-btn {
+    animation: none;
+  }
 }
 
