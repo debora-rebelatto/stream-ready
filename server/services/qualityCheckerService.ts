@@ -278,6 +278,7 @@ export function parseStreams(
   let camStreamCount = 0;
   let cleanStreamCount = 0;
   let maxCleanSeeds: number | null = null;
+  let maxCleanSizeBytes: number | null = null;
 
   for (const stream of streams) {
     const streamName = stream.name || '';
@@ -326,6 +327,11 @@ export function parseStreams(
           maxCleanSeeds = seeds;
         }
       }
+      if (sizeBytes !== null) {
+        if (maxCleanSizeBytes === null || sizeBytes > maxCleanSizeBytes) {
+          maxCleanSizeBytes = sizeBytes;
+        }
+      }
       cleanStreamCount++;
 
       if (/2160p|4k\b|uhd/i.test(fullText)) {
@@ -354,13 +360,26 @@ export function parseStreams(
   // If CAM dominates and there are only 1-2 clean streams with low seeds,
   // or CAM streams flood the release (e.g. 3+ CAM streams and clean stream has <= 15 seeds),
   // treat as unconfirmed / poisoned torrent
-  const isIsolatedSuspiciousClean =
-    (cleanStreamCount <= 2 && maxCleanSeeds !== null && maxCleanSeeds <= 8) ||
-    (camStreamCount >= 3 &&
-      cleanStreamCount <= 2 &&
-      (maxCleanSeeds === null || maxCleanSeeds <= 15));
+  const isIsolatedSuspiciousWithCam =
+    hasCam &&
+    ((cleanStreamCount <= 2 && maxCleanSeeds !== null && maxCleanSeeds <= 8) ||
+      (camStreamCount >= 3 &&
+        cleanStreamCount <= 2 &&
+        (maxCleanSeeds === null || maxCleanSeeds <= 15)));
 
-  if (hasCam && isIsolatedSuspiciousClean) {
+  // Even without CAM streams, a single isolated torrent with <= 2 seeds (or <= 5 seeds with a
+  // suspiciously small 1080p/4K size, such as 1 GB fake 1337x spam uploads) is unconfirmed
+  const isSmallIsolatedHighRes =
+    maxCleanSizeBytes !== null &&
+    ((has4k && maxCleanSizeBytes <= 3 * 1024 * 1024 * 1024) ||
+      (has1080 && maxCleanSizeBytes <= 1.1 * 1024 * 1024 * 1024));
+
+  const isUnconfirmedLoneTorrent =
+    cleanStreamCount === 1 &&
+    maxCleanSeeds !== null &&
+    (maxCleanSeeds <= 2 || (maxCleanSeeds <= 5 && isSmallIsolatedHighRes));
+
+  if (isIsolatedSuspiciousWithCam || isUnconfirmedLoneTorrent) {
     cleanStreamCount = 0;
     has4k = false;
     has1080 = false;
@@ -391,6 +410,7 @@ export function parseStreams(
     has1080pPlus: isReady,
     isReady,
     isCamOnly: !isReady && hasCam,
+    isUnreleased: !isReady && !hasCam,
     bestQuality,
     hasAtmos,
     hasSurround,
