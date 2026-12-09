@@ -80,7 +80,7 @@ export const CuratedListItemCard: React.FC<CuratedListItemCardProps> = ({
             {isAdding ? (
               <>
                 <Spinner size="sm" variant="white" decorative />
-                <span>Adding...</span>
+                <span>Adding…</span>
               </>
             ) : alreadyAdded ? (
               <>

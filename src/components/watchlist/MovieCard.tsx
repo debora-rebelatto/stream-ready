@@ -106,7 +106,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({ item, onDelete }) => {
   return (
     <div
       onClick={handleCardClick}
-      className={`movie-card-cv group relative flex flex-col bg-[#131622] border rounded-xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-black/50 cursor-pointer ${
+      className={`movie-card-cv group relative flex flex-col bg-[#131622] border rounded-xl transition-[transform,border-color,box-shadow,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-black/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0 cursor-pointer ${
         isWatched
           ? 'border-white/5 opacity-75 hover:opacity-100 hover:border-purple-500/30'
           : 'border-white/8 hover:border-white/20'
@@ -114,12 +114,14 @@ export const MovieCard: React.FC<MovieCardProps> = ({ item, onDelete }) => {
       title="Click to open in Stremio Web"
     >
       {/* Poster Container */}
-      <div className="relative aspect-2/3 w-full bg-[#1e2235] overflow-hidden rounded-t-xl">
+      <div className="relative aspect-2/3 w-full bg-[#1e2235] overflow-hidden rounded-t-xl ring-1 ring-inset ring-white/10">
         <img
           src={item.poster || FALLBACK_POSTER}
           alt={item.name}
+          width={300}
+          height={450}
           loading="lazy"
-          className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+          className={`w-full h-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${
             isWatched ? 'grayscale-30' : ''
           }`}
         />
@@ -207,17 +209,23 @@ export const MovieCard: React.FC<MovieCardProps> = ({ item, onDelete }) => {
           {item.name}
         </h4>
 
-        <div className="flex items-center justify-between gap-2 text-[11px] text-gray-400">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-gray-400 tabular-nums">
           <div className="flex items-center gap-1.5 min-w-0 truncate">
             <span>{item.year || 'TBA'}</span>
             {hasValidRating && (
               <>
-                <span className="text-gray-600">·</span>
+                <span className="text-gray-600" aria-hidden="true">
+                  ·
+                </span>
                 <span
                   className="inline-flex items-center gap-0.5 text-gray-300 font-medium"
                   title={`IMDb Rating: ${item.imdbRating}/10`}
                 >
-                  <Star size={10} className="fill-amber-400 text-amber-400 shrink-0" />
+                  <Star
+                    size={10}
+                    aria-hidden="true"
+                    className="fill-amber-400 text-amber-400 shrink-0"
+                  />
                   <span>{item.imdbRating}</span>
                 </span>
               </>

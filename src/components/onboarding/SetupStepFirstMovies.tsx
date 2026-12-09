@@ -123,7 +123,7 @@ export const SetupStepFirstMovies: React.FC<SetupStepFirstMoviesProps> = ({
             isLoading={isBatchAdding}
             icon={<Sparkles size={13} />}
           >
-            {allStartersAdded ? 'All 3 Added' : isBatchAdding ? 'Adding...' : 'Add All 3 Hits'}
+            {allStartersAdded ? 'All 3 Added' : isBatchAdding ? 'Adding…' : 'Add All 3 Hits'}
           </Button>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

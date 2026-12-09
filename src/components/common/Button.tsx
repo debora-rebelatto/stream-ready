@@ -45,7 +45,7 @@ export const Button: React.FC<ButtonProps> = ({
 }) => {
   // Base classes for all buttons
   const baseClasses =
-    'inline-flex items-center justify-center font-medium transition-all select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center font-medium transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#0c0d14]';
 
   // Normal text + icon size definitions
   const standardSizeClasses: Record<ButtonSize, string> = {
@@ -135,7 +135,7 @@ export const Button: React.FC<ButtonProps> = ({
 
       {badge !== undefined && badge !== null && (
         <span
-          className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-medium ${
+          className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-medium tabular-nums ${
             variant === 'pill'
               ? active
                 ? 'bg-purple-800 text-purple-200'

@@ -65,12 +65,17 @@ export const StatCard: React.FC<StatCardProps> = ({
         className={`flex items-center gap-2 text-xs font-semibold mb-1.5 ${headerColorClasses[theme]}`}
       >
         {pulseDot && (
-          <span className={`w-2 h-2 rounded-full animate-pulse ${dotColorClasses[theme]}`} />
+          <span
+            aria-hidden="true"
+            className={`w-2 h-2 rounded-full animate-pulse motion-reduce:animate-none ${dotColorClasses[theme]}`}
+          />
         )}
         {icon && <span className="shrink-0">{icon}</span>}
         <span className="truncate">{label}</span>
       </div>
-      <div className={`text-2xl sm:text-3xl font-black tracking-tight ${valueColorClasses[theme]}`}>
+      <div
+        className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums ${valueColorClasses[theme]}`}
+      >
         {value}
       </div>
       {subtitle && <div className="text-[11px] text-gray-400 mt-1">{subtitle}</div>}

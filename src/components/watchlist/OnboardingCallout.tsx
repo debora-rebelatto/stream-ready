@@ -214,7 +214,7 @@ export const OnboardingCallout: React.FC = () => {
                         ) : (
                           <Plus size={11} />
                         )}
-                        <span>{isAddingThis ? 'Adding...' : 'Add Movie'}</span>
+                        <span>{isAddingThis ? 'Adding…' : 'Add Movie'}</span>
                       </button>
                     </div>
                   </div>

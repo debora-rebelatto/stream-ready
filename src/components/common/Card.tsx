@@ -32,7 +32,7 @@ export const Card: React.FC<CardProps> = ({
     default: 'bg-[#151824] border-white/5',
     elevated: 'bg-[#1f2438] border-white/10 shadow-md',
     interactive:
-      'bg-[#151824] border-white/10 hover:border-white/25 hover:-translate-y-0.5 hover:shadow-xl transition-all cursor-pointer',
+      'bg-[#151824] border-white/10 hover:border-white/25 hover:-translate-y-0.5 hover:shadow-xl transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 cursor-pointer',
     purple: 'bg-purple-500/5 border-purple-500/25',
     emerald: 'bg-emerald-500/5 border-emerald-500/25',
     amber: 'bg-amber-500/5 border-amber-500/25',

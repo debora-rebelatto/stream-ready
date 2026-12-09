@@ -35,7 +35,7 @@ export const ToastContainer: React.FC = () => {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`pointer-events-auto flex items-center justify-between gap-2 sm:gap-3 px-3 py-2 sm:p-3.5 rounded-lg sm:rounded-xl border shadow-xl backdrop-blur-md transition-all duration-300 animate-in slide-in-from-bottom-3 sm:slide-in-from-right-5 motion-reduce:transition-none motion-reduce:animate-none w-auto max-w-[calc(100vw-1.5rem)] sm:w-full ${
+          className={`pointer-events-auto flex items-center justify-between gap-2 sm:gap-3 px-3 py-2 sm:p-3.5 rounded-lg sm:rounded-xl border shadow-xl backdrop-blur-md transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] animate-in slide-in-from-bottom-3 sm:slide-in-from-right-5 motion-reduce:transition-none motion-reduce:animate-none w-auto max-w-[calc(100vw-1.5rem)] sm:w-full ${
             t.type === 'success'
               ? 'bg-[#151824]/95 border-emerald-500/50 text-emerald-300'
               : t.type === 'error'
@@ -45,11 +45,20 @@ export const ToastContainer: React.FC = () => {
         >
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             {t.type === 'success' ? (
-              <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2
+                aria-hidden="true"
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0"
+              />
             ) : t.type === 'error' ? (
-              <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-400 shrink-0" />
+              <AlertCircle
+                aria-hidden="true"
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-400 shrink-0"
+              />
             ) : (
-              <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400 shrink-0" />
+              <Info
+                aria-hidden="true"
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400 shrink-0"
+              />
             )}
             <span className="text-[11px] sm:text-xs font-medium leading-snug line-clamp-2">
               {t.message}
@@ -60,9 +69,9 @@ export const ToastContainer: React.FC = () => {
             type="button"
             onClick={() => removeToast(t.id)}
             aria-label="Dismiss notification"
-            className="p-0.5 sm:p-1 text-gray-400 hover:text-white rounded transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-purple-400"
+            className="p-0.5 sm:p-1 text-gray-400 hover:text-white rounded active:scale-[0.96] transition-[transform,color] duration-150 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       ))}

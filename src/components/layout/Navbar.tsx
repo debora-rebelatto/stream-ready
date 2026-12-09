@@ -97,6 +97,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           <img
             src="/icon.png"
             alt="Stremio Watchlist"
+            width={32}
+            height={32}
             className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shadow-sm object-contain select-none"
           />
           <div className="flex items-center gap-2">
@@ -111,11 +113,13 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Mobile toggle */}
         <button
+          type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="md:hidden p-2 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:text-white transition-colors"
+          className="md:hidden p-2 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:text-white active:scale-[0.96] transition-[transform,color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80"
           aria-label="Toggle menu"
+          aria-expanded={mobileMenuOpen}
         >
-          {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          {mobileMenuOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
         </button>
 
         {/* Desktop Actions */}
@@ -125,18 +129,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             <a
               href={installUrl || '#'}
               onClick={handleInstallClick}
-              className="inline-flex items-center gap-1.5 h-full px-3 text-xs font-semibold rounded-md bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white transition-all cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-full px-3 text-xs font-semibold rounded-md bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white active:scale-[0.97] transition-[transform,background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80"
             >
-              <Play size={12} fill="currentColor" />
+              <Play size={12} fill="currentColor" aria-hidden="true" />
               <span>Install in App</span>
             </a>
             <button
+              type="button"
               onClick={handleCopy}
-              className="inline-flex items-center justify-center h-full px-2 text-gray-300 hover:text-white hover:bg-white/5 rounded-md transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center h-full px-2 text-gray-300 hover:text-white hover:bg-white/5 rounded-md active:scale-[0.96] transition-[transform,color,background-color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80"
               title="Copy manifest link"
               aria-label="Copy manifest link"
             >
-              <Copy size={13} />
+              <Copy size={13} aria-hidden="true" />
             </button>
           </div>
 
