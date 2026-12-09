@@ -188,6 +188,49 @@ describe('Backend QualityCheckerService (server/services/qualityCheckerService.t
       expect(res.bestQuality).toBe('CAM / Theater Rip');
       expect(res.cleanStreamCount).toBe(0);
     });
+
+    test('rejects an isolated single fake/unconfirmed torrent with very low seeds even without CAM streams (e.g. Artificial 2026)', () => {
+      const streams = [
+        {
+          name: 'Torrentio\n1080p',
+          title: 'Artificial (2026) 1080p AMZN WEB-DL DDP5 1 H 264-FLUX.\n👤 1 💾 1 GB ⚙️ 1337x',
+          behaviorHints: { bingeGroup: 'torrentio|1080p|WEB-DL|h264' },
+        },
+      ];
+      const res = parseStreams(streams, 'Artificial', 2026);
+      expect(res.isReady).toBe(false);
+      expect(res.isCamOnly).toBe(false);
+      expect(res.isUnreleased).toBe(true);
+      expect(res.bestQuality).toBe('Unreleased');
+      expect(res.cleanStreamCount).toBe(0);
+      expect(res.audioFormat).toBe('');
+    });
+
+    test('rejects an isolated single 1080p spam torrent with <= 5 seeds and suspiciously small 1 GB size', () => {
+      const streams = [
+        {
+          name: 'Torrentio\n1080p',
+          title: 'Artificial (2026) 1080p AMZN WEB-DL DDP5 1 H 264-FLUX.\n👤 5 💾 1 GB ⚙️ 1337x',
+        },
+      ];
+      const res = parseStreams(streams, 'Artificial', 2026);
+      expect(res.isReady).toBe(false);
+      expect(res.isUnreleased).toBe(true);
+      expect(res.bestQuality).toBe('Unreleased');
+    });
+
+    test('still accepts a legitimate lone indie 1080p release with >= 3 seeds and normal file size', () => {
+      const streams = [
+        {
+          name: 'Torrentio\n1080p',
+          title: 'The Hooters Murders Deadly Shift 2026 1080p WEB H264-CBFM\n👤 3 💾 4.18 GB ⚙️ EXT',
+        },
+      ];
+      const res = parseStreams(streams, 'The Hooters Murders: Deadly Shift', 2026);
+      expect(res.isReady).toBe(true);
+      expect(res.bestQuality).toBe('1080p FHD');
+      expect(res.cleanStreamCount).toBe(1);
+    });
   });
 
   describe('checkMovieQuality', () => {
