@@ -26,7 +26,6 @@ function triggerPostLoginBackgroundSync(authKey, baseUrl, userId) {
 
 async function authenticateUser({ email, password, authKey, baseUrl }) {
   if (authKey) {
-    await userRepository.ensureLoaded();
     const user = await userRepository.resolveUser(authKey, getUserInfo);
     if (!user || !user.email) {
       const err = new Error('Invalid or expired authentication key (AuthKey)');
@@ -53,10 +52,7 @@ async function authenticateUser({ email, password, authKey, baseUrl }) {
     throw err;
   }
 
-  const [authResult] = await Promise.all([
-    loginStremio(email, password),
-    userRepository.ensureLoaded(),
-  ]);
+  const authResult = await loginStremio(email, password);
   if (!authResult.success) {
     const err = new Error(authResult.error || 'Authentication failed');
     err.statusCode = 401;
@@ -86,7 +82,6 @@ async function authenticateUser({ email, password, authKey, baseUrl }) {
 }
 
 async function getSessionStatus({ authKey }) {
-  await userRepository.ensureLoaded();
   if (!authKey) {
     return { statusCode: 401, body: { loggedIn: false } };
   }
@@ -122,7 +117,9 @@ async function getSessionStatus({ authKey }) {
 }
 
 async function deleteUserAccount({ authKey, userId, userEmail }) {
-  await userRepository.ensureLoaded();
+  if (userId || userEmail) {
+    await userRepository.ensureUserLoaded(userId || userEmail);
+  }
 
   if (!userId && !userEmail) {
     const err = new Error('Unauthorized: Session invalid or user not found');

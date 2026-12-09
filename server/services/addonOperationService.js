@@ -97,18 +97,21 @@ async function hydrateUserWatchlistIfEmpty({ userId, userData, authKey }) {
 }
 
 async function getAddonManifest({ baseUrl, userId }) {
-  await userRepository.ensureLoaded();
+  if (userId) {
+    await userRepository.ensureUserLoaded(userId);
+  }
   return getManifest(baseUrl, userId);
 }
 
 async function getCatalog({ type, id, extraParam, authKey, userId, userData }) {
-  await userRepository.ensureLoaded();
   const cleanId = String(id || '').replace(/\.json$/, '');
   const extra = parseCatalogExtra(extraParam);
 
   if (!userId) {
     return handleCatalog(type, cleanId, extra, '');
   }
+
+  await userRepository.ensureUserLoaded(userId);
 
   triggerUserOnDemandSync(authKey, userId);
   await hydrateUserWatchlistIfEmpty({ userId, userData, authKey });

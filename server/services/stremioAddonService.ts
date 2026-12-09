@@ -201,8 +201,6 @@ export async function handleCatalog(
   extra: Record<string, any> = {},
   userId: string = ''
 ): Promise<CatalogResponse> {
-  await db.ensureLoaded();
-
   // Without an authenticated user, return an informative guide item for main catalogs
   if (!userId) {
     if (catalogId === 'watchlist_ready' || catalogId === 'watchlist_all') {
@@ -223,6 +221,12 @@ export async function handleCatalog(
       };
     }
     return { metas: [] };
+  }
+
+  if (typeof db.ensureUserLoaded === 'function') {
+    await db.ensureUserLoaded(userId);
+  } else {
+    await db.ensureLoaded();
   }
 
   const validCatalogs = ['watchlist_ready', 'watchlist_all', 'watchlist_pending'];
@@ -322,7 +326,13 @@ export async function handleMeta(
     };
   }
 
-  await db.ensureLoaded();
+  if (userId) {
+    if (typeof db.ensureUserLoaded === 'function') {
+      await db.ensureUserLoaded(userId);
+    } else {
+      await db.ensureLoaded();
+    }
+  }
   const watchlistItem = userId ? db.getItem(id, userId) : null;
   const cinemetaMeta = await fetchCinemetaMeta(type, id);
 
