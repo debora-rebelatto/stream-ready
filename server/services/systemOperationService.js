@@ -41,7 +41,6 @@ async function updateUserSettings({ authKey, userId, settings, baseUrl }) {
 }
 
 async function getSystemInfo({ host, baseUrl, authKey, port }) {
-  await userRepository.ensureLoaded();
   const encoded = authKey ? encodeUserData(authKey, []) : '';
 
   const manifestUrl = authKey

@@ -41,13 +41,6 @@ function enrichItemForUser(item, userId) {
 }
 
 async function listUserItems({ authKey, userId, filter, tab, listId }) {
-  await userRepository.ensureLoaded();
-  if (userId && process.env.VERCEL) {
-    // Serverless instances keep separate caches: refresh only this user's rows (a few KB)
-    // instead of re-downloading the whole database on every dashboard load.
-    await userRepository.refreshUser(userId);
-  }
-
   if (!authKey || !userId) {
     return {
       items: [],
@@ -55,6 +48,10 @@ async function listUserItems({ authKey, userId, filter, tab, listId }) {
       requireAuth: true,
     };
   }
+
+  await userRepository.ensureUserLoaded(userId, {
+    forceRefresh: Boolean(process.env.VERCEL),
+  });
 
   triggerUserOnDemandSync(authKey, userId);
   await restoreCloudWatchlistIfEmpty(authKey, userId, 'api/items');
@@ -346,13 +343,13 @@ async function syncClientBatch({ authKey, userId, clientItems, baseUrl }) {
 }
 
 async function exportWatchlist({ authKey, userId }) {
-  await userRepository.ensureLoaded();
+  if (userId) await userRepository.ensureUserLoaded(userId);
   await restoreCloudWatchlistIfEmpty(authKey, userId, 'api/export');
   return watchlistRepository.getItems(userId);
 }
 
 async function importWatchlist({ authKey, userId, items, baseUrl }) {
-  await userRepository.ensureLoaded();
+  if (userId) await userRepository.ensureUserLoaded(userId);
   if (!Array.isArray(items)) {
     const err = new Error('Invalid items array');
     err.statusCode = 400;

@@ -5,7 +5,9 @@ const { getCuratedLists, addCuratedListToUser } = require('../../lib/curatedList
 const { syncAddonUrlWithAccount } = require('../utils/requestContext');
 
 async function getUserListsWithCounts(userId) {
-  await userRepository.ensureLoaded();
+  if (userId) {
+    await userRepository.ensureUserLoaded(userId);
+  }
   const lists = customListRepository.getCustomLists(userId);
   const userItems = watchlistRepository.getItems(userId);
 
@@ -21,7 +23,9 @@ async function getUserListsWithCounts(userId) {
 }
 
 async function createList({ authKey, userId, name, emoji, baseUrl }) {
-  await userRepository.ensureLoaded();
+  if (userId) {
+    await userRepository.ensureUserLoaded(userId);
+  }
   if (!name || !String(name).trim()) {
     const err = new Error('List name is required');
     err.statusCode = 400;
@@ -38,7 +42,9 @@ async function createList({ authKey, userId, name, emoji, baseUrl }) {
 }
 
 async function updateList({ authKey, userId, listId, name, emoji, baseUrl }) {
-  await userRepository.ensureLoaded();
+  if (userId) {
+    await userRepository.ensureUserLoaded(userId);
+  }
   const updated = await customListRepository.updateCustomList(userId, listId, { name, emoji });
 
   if (authKey && baseUrl) {
@@ -49,7 +55,9 @@ async function updateList({ authKey, userId, listId, name, emoji, baseUrl }) {
 }
 
 async function deleteList({ authKey, userId, listId, baseUrl }) {
-  await userRepository.ensureLoaded();
+  if (userId) {
+    await userRepository.ensureUserLoaded(userId);
+  }
   const result = await customListRepository.deleteCustomList(userId, listId);
 
   if (authKey && baseUrl) {
@@ -64,7 +72,9 @@ async function deleteList({ authKey, userId, listId, baseUrl }) {
 }
 
 async function assignItemLists({ authKey, userId, itemId, listIds, baseUrl }) {
-  await userRepository.ensureLoaded();
+  if (userId) {
+    await userRepository.ensureUserLoaded(userId);
+  }
   const updatedItem = await customListRepository.setItemCustomLists(userId, itemId, listIds);
 
   if (authKey && baseUrl) {
@@ -80,13 +90,17 @@ async function assignItemLists({ authKey, userId, itemId, listIds, baseUrl }) {
 }
 
 async function listCuratedCatalogs(userId) {
-  await userRepository.ensureLoaded();
+  if (userId) {
+    await userRepository.ensureUserLoaded(userId);
+  }
   const userCustomLists = userId ? customListRepository.getCustomLists(userId) : [];
   return getCuratedLists(userCustomLists);
 }
 
 async function adoptCuratedList({ authKey, userId, curatedListId, baseUrl }) {
-  await userRepository.ensureLoaded();
+  if (userId) {
+    await userRepository.ensureUserLoaded(userId);
+  }
   const result = await addCuratedListToUser(userId, curatedListId, db, checkMovieQuality);
 
   if (authKey && baseUrl) {

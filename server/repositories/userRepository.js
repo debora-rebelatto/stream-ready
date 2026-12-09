@@ -2,7 +2,9 @@ const db = require('../../lib/db');
 
 const userRepository = {
   ensureLoaded: (force = false) => db.ensureLoaded(force),
+  ensureUserLoaded: (identifier, options) => db.ensureUserLoaded(identifier, options),
   refreshUser: (userId) => db.refreshUserFromSupabase(userId),
+  ensureCronLoaded: () => db.ensureCronLoaded(),
   isSupabaseConfigured: () => db.isSupabaseConfigured(),
   resolveUser: (authKey, getUserInfoFn) => db.resolveUser(authKey, getUserInfoFn),
   findUser: (identifier) => db.findUser(identifier),

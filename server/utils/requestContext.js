@@ -133,7 +133,11 @@ async function runBackgroundCheck() {
   };
 
   try {
-    await db.ensureLoaded(true);
+    if (typeof db.ensureCronLoaded === 'function') {
+      await db.ensureCronLoaded();
+    } else {
+      await db.ensureLoaded(true);
+    }
 
     // 1. Prioritize pending movie quality checks & notifications FIRST so slow watched syncs
     // can never starve or time out release detection and alert delivery.
@@ -254,6 +258,9 @@ async function runBackgroundCheck() {
         await Promise.all(
           chunk.map(async (u) => {
             try {
+              if (u.settings?.syncPreviouslyWatched && typeof db.ensureUserLoaded === 'function') {
+                await db.ensureUserLoaded(u.id);
+              }
               const syncRes = await db.syncWatchedWithStremio(u.authKey, u.id);
               summary.syncedUsersCount++;
               if (syncRes.count > 0) {

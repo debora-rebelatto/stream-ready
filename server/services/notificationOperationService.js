@@ -162,7 +162,7 @@ async function handleTelegramWebhook({ body, secretHeader }) {
     return { ok: true, linked: false, reason: verified.reason };
   }
 
-  await userRepository.ensureLoaded();
+  await userRepository.ensureUserLoaded(verified.userId);
   await userRepository.updateSettings(
     {
       notificationsEnabled: true,
