@@ -89,7 +89,21 @@
     --radius-lg: 0.75rem;
     --radius-xl: 1rem;
     --radius-2xl: 1.25rem;
+
+    /* Cinema Editorial Surfaces */
+    --cinema-obsidian: #08090c;
+    --cinema-surface: #101218;
+    --cinema-ivory: #f4f1ea;
+    --cinema-muted: #9e9b93;
   }
+}
+
+.font-editorial {
+  font-family: 'Instrument Serif', Georgia, serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 @keyframes gentle-pulse {

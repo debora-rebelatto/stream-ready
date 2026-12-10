@@ -364,6 +364,46 @@ function isIgnoredOrDuplicateQrEvent(
   return false;
 }
 
+export function calculateAddonUsageMetrics(rawEvents: any[] = [], now = Date.now()) {
+  const activeUsers = new Set<string>();
+  const tvUsers = new Set<string>();
+  const migratedUsers = new Set<string>();
+  const legacyUsers = new Set<string>();
+
+  for (const ev of rawEvents) {
+    if (!ev || ev.event_name !== 'addon_catalog_accessed' || !ev.user_id || !ev.created_at) {
+      continue;
+    }
+    const evTime = new Date(ev.created_at).getTime();
+    if (isNaN(evTime) || now - evTime > THIRTY_DAYS_MS) continue;
+
+    const uid = String(ev.user_id);
+    activeUsers.add(uid);
+    if (ev.metadata?.clientPlatform === 'tv') {
+      tvUsers.add(uid);
+    }
+    if (ev.metadata?.tokenVersion === 'st1') {
+      migratedUsers.add(uid);
+    } else if (ev.metadata?.tokenVersion === 'legacy') {
+      legacyUsers.add(uid);
+    }
+  }
+
+  let unmigratedLegacyCount = 0;
+  for (const uid of legacyUsers) {
+    if (!migratedUsers.has(uid)) {
+      unmigratedLegacyCount++;
+    }
+  }
+
+  return {
+    activeAddonUsers30d: activeUsers.size,
+    tvUsers30d: tvUsers.size,
+    migratedTokenUsers30d: migratedUsers.size,
+    legacyTokenUsers30d: unmigratedLegacyCount,
+  };
+}
+
 /**
  * Counts addon funnel actions and builds sorted event frequency breakdown.
  */
@@ -555,6 +595,7 @@ export function buildAdminAnalyticsReport(snapshot: AdminRawDataSnapshot) {
     snapshot.isItemReady
   );
   const funnel = calculateEventFunnelMetrics(rawEvents);
+  const addonUsage = calculateAddonUsageMetrics(rawEvents);
   const notifications = calculateNotificationMetrics(users, rawEvents);
   const pollResults = formatPollMetrics(snapshot.pollResults);
   const recentEvents = formatRecentEvents(rawEvents, 20);
@@ -583,6 +624,7 @@ export function buildAdminAnalyticsReport(snapshot: AdminRawDataSnapshot) {
         manifestCopiedCount: funnel.manifestCopiedCount,
         installClickedCount: funnel.installClickedCount,
         qrScannedCount: funnel.qrScannedCount,
+        ...addonUsage,
       },
       watchedSync: {
         trackWatchlistUsers: prefs.trackWatchlistUsers,
@@ -625,6 +667,7 @@ export const adminAnalyticsService = {
   calculateUserPreferenceMetrics,
   calculateWatchlistItemMetrics,
   calculateEventFunnelMetrics,
+  calculateAddonUsageMetrics,
   calculateNotificationMetrics,
   formatPollMetrics,
   formatRecentEvents,

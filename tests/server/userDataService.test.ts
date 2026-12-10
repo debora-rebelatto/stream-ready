@@ -1,4 +1,8 @@
 import {
+  createAddonToken,
+  verifyAddonToken,
+  isLegacyAddonTokenAllowed,
+  DEFAULT_LEGACY_ADDON_CUTOFF_ISO,
   encodeUserData,
   decodeUserData,
   userDataService,
@@ -74,5 +78,45 @@ describe('Backend UserDataService (server/services/userDataService.ts)', () => {
   test('objeto userDataService deve exportar as funções', () => {
     expect(typeof userDataService.encodeUserData).toBe('function');
     expect(typeof userDataService.decodeUserData).toBe('function');
+    expect(typeof userDataService.createAddonToken).toBe('function');
+    expect(typeof userDataService.verifyAddonToken).toBe('function');
+    expect(typeof userDataService.isLegacyAddonTokenAllowed).toBe('function');
+  });
+
+  test('createAddonToken e verifyAddonToken assinam userId de forma opaca (st1.) e rejeitam adulteração', () => {
+    const token = createAddonToken('user_uuid_123');
+    expect(token).toMatch(/^st1\.[^.]+\.[^.]+$/);
+    expect(token).not.toContain('user_uuid_123');
+
+    const verified = verifyAddonToken(token);
+    expect(verified).toEqual({ valid: true, userId: 'user_uuid_123' });
+
+    // Adulteração de assinatura ou payload deve falhar
+    const parts = token.split('.');
+    const tamperedSig = `${parts[0]}.${parts[1]}.${parts[2].slice(0, -2)}AA`;
+    expect(verifyAddonToken(tamperedSig)).toEqual({ valid: false, userId: null });
+    expect(verifyAddonToken('z_legacy_token')).toEqual({ valid: false, userId: null });
+    expect(verifyAddonToken('')).toEqual({ valid: false, userId: null });
+  });
+
+  test('isLegacyAddonTokenAllowed respeita janela de 14 dias (2026-12-24) e flag ALLOW_LEGACY_ADDON_TOKENS', () => {
+    const savedAllow = process.env.ALLOW_LEGACY_ADDON_TOKENS;
+    const savedCutoff = process.env.LEGACY_ADDON_TOKENS_CUTOFF_AT;
+    try {
+      delete process.env.ALLOW_LEGACY_ADDON_TOKENS;
+      delete process.env.LEGACY_ADDON_TOKENS_CUTOFF_AT;
+
+      expect(DEFAULT_LEGACY_ADDON_CUTOFF_ISO).toBe('2026-12-24T23:59:59Z');
+      expect(isLegacyAddonTokenAllowed(Date.parse('2026-12-20T12:00:00Z'))).toBe(true);
+      expect(isLegacyAddonTokenAllowed(Date.parse('2026-12-25T00:00:00Z'))).toBe(false);
+
+      process.env.ALLOW_LEGACY_ADDON_TOKENS = 'false';
+      expect(isLegacyAddonTokenAllowed(Date.parse('2026-12-11T12:00:00Z'))).toBe(false);
+    } finally {
+      if (savedAllow === undefined) delete process.env.ALLOW_LEGACY_ADDON_TOKENS;
+      else process.env.ALLOW_LEGACY_ADDON_TOKENS = savedAllow;
+      if (savedCutoff === undefined) delete process.env.LEGACY_ADDON_TOKENS_CUTOFF_AT;
+      else process.env.LEGACY_ADDON_TOKENS_CUTOFF_AT = savedCutoff;
+    }
   });
 });

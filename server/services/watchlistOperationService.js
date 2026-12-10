@@ -96,9 +96,8 @@ async function getTrendingMovies(rawLimit) {
 }
 
 async function getTopCommunityMovies(rawLimit) {
-  await userRepository.ensureLoaded();
   const limit = Math.min(Math.max(parseInt(rawLimit, 10) || 3, 1), 20);
-  const topMovies = watchlistRepository.getTopMovies(limit);
+  const topMovies = await watchlistRepository.getTopCommunityMovies(limit);
 
   return Promise.all(
     topMovies.map(async (movie) => {

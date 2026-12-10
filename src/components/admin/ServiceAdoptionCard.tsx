@@ -70,6 +70,21 @@ export const ServiceAdoptionCard: React.FC<ServiceAdoptionCardProps> = ({ adopti
             </div>
             <strong className="text-base font-bold text-emerald-300">{addon.qrScannedCount}</strong>
           </div>
+
+          {addon.activeAddonUsers30d !== undefined && (
+            <div className="p-3 rounded-xl bg-[#1c2032] border border-white/5 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-white">Active Stremio Addon Users (30d)</span>
+                <strong className="text-sm font-bold text-amber-300">
+                  {addon.activeAddonUsers30d} ({addon.tvUsers30d || 0} on TV)
+                </strong>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-gray-400">
+                <span>Signed st1 tokens: {addon.migratedTokenUsers30d || 0}</span>
+                <span>Legacy z_ tokens: {addon.legacyTokenUsers30d || 0}</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

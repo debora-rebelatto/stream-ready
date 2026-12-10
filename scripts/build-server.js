@@ -16,6 +16,7 @@ const mapping = {
   'tmdbService.ts': 'tmdb.js',
   'adminAnalyticsService.ts': 'adminAnalytics.js',
   'notificationService.ts': 'notifications.js',
+  'sessionService.ts': 'session.js',
 };
 
 console.log('Compiling server TypeScript services to lib/*.js (CommonJS)...');

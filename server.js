@@ -9,13 +9,86 @@ const { runBackgroundCheck } = require('./server/utils/requestContext');
 const app = express();
 const PORT = process.env.PORT || 7000;
 
-app.use(
-  cors({
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'OPTIONS', 'DELETE'],
-    allowedHeaders: ['*'],
-  })
-);
+app.set('trust proxy', 1);
+
+function isAddonOrPublicRoute(reqPath) {
+  return (
+    reqPath === '/health' ||
+    reqPath.endsWith('/manifest.json') ||
+    reqPath.includes('/catalog/') ||
+    reqPath.includes('/meta/') ||
+    reqPath.startsWith('/api/qr') ||
+    reqPath.startsWith('/r/qr')
+  );
+}
+
+function isAllowedApiOrigin(origin, req) {
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const host = req.get('host');
+    if (host && parsed.host === host) return true;
+
+    const appUrl = (process.env.APP_URL || '').trim();
+    if (appUrl) {
+      const appParsed = new URL(appUrl);
+      if (parsed.origin === appParsed.origin) return true;
+    }
+
+    if (
+      process.env.NODE_ENV !== 'production' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+app.use((req, res, next) => {
+  if (isAddonOrPublicRoute(req.path)) {
+    return cors({
+      origin: '*',
+      methods: ['GET', 'HEAD', 'OPTIONS'],
+      allowedHeaders: ['Content-Type'],
+    })(req, res, next);
+  }
+
+  return cors({
+    origin: (origin, callback) => {
+      if (isAllowedApiOrigin(origin, req)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'x-opt-out-tracking', 'x-admin-secret', 'x-admin-totp'],
+  })(req, res, next);
+});
+
+// Defense-in-depth CSRF check alongside SameSite=Lax cookies for state-changing /api/* mutations
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (req.path.startsWith('/webhooks/')) return next();
+
+  const originHeader = req.get('origin');
+  const refererHeader = req.get('referer');
+  let sourceOrigin = originHeader || null;
+  if (!sourceOrigin && refererHeader) {
+    try {
+      sourceOrigin = new URL(refererHeader).origin;
+    } catch {
+      sourceOrigin = 'invalid';
+    }
+  }
+  if (sourceOrigin && !isAllowedApiOrigin(sourceOrigin, req)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: Invalid request origin' });
+  }
+  return next();
+});
 app.use(express.json());
 
 app.use((req, res, next) => {
@@ -75,8 +148,7 @@ if (!process.env.VERCEL && require.main === module) {
     timer.unref();
   }
 
-  app.listen(PORT, '0.0.0.0', async () => {
-    await userRepository.ensureLoaded(true);
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`=======================================================`);
     console.log(`🚀 STREMIO WATCHLIST (GOOD QUALITY TRACKER) RUNNING`);
     console.log(`👉 Port: ${PORT}`);

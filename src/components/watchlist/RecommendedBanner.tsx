@@ -5,7 +5,7 @@ import {
   fetchTrendingMovies,
   type RecommendedMovie,
 } from '../../utils';
-import { useWatchlist, useToast } from '../../context/useAppContext';
+import { useAuth, useWatchlist, useToast } from '../../context/useAppContext';
 import { cinemetaService } from '../../services';
 import { WatchInStremioButton } from './WatchInStremioButton';
 import { WatchlistActionButton } from './WatchlistActionButton';
@@ -13,14 +13,18 @@ import { WatchlistActionButton } from './WatchlistActionButton';
 interface RecommendedBannerProps {
   className?: string;
   onOpenLogin?: () => void;
+  hideAddToWatchlist?: boolean;
 }
 
 export const RecommendedBanner: React.FC<RecommendedBannerProps> = ({
   className = '',
   onOpenLogin,
+  hideAddToWatchlist = false,
 }) => {
+  const { user } = useAuth();
   const { items: watchlistItems, globalMinQuality, addItem } = useWatchlist();
   const { showToast } = useToast();
+  const canAddToWatchlist = Boolean(user) && !hideAddToWatchlist;
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -136,7 +140,7 @@ export const RecommendedBanner: React.FC<RecommendedBannerProps> = ({
 
   const handleAddToWatchlist = async (e: React.MouseEvent, movieId: string, movieName: string) => {
     e.stopPropagation();
-    if (!addItem) {
+    if (!user || !addItem) {
       if (onOpenLogin) onOpenLogin();
       return;
     }
@@ -158,7 +162,7 @@ export const RecommendedBanner: React.FC<RecommendedBannerProps> = ({
   return (
     <div
       id="recommended-banner"
-      className={`mb-8 relative rounded-2xl overflow-hidden border border-white/10 bg-[#0c0d14] shadow-2xl transition-all duration-300 ${className}`}
+      className={`mb-8 relative rounded-2xl overflow-hidden border border-white/10 bg-[#08090c] shadow-[0_20px_60px_rgba(0,0,0,0.55)] ${className}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -194,16 +198,16 @@ export const RecommendedBanner: React.FC<RecommendedBannerProps> = ({
 
         {/* Cinematic Vignette & Gradient Overlays */}
         {/* Vertical bottom gradient: keeps text and buttons legible while leaving upper artwork clearly visible */}
-        <div className="absolute inset-0 bg-linear-to-t from-[#0c0d14] from-5% via-[#0c0d14]/50 via-45% to-transparent to-85% z-10 pointer-events-none" />
+        <div className="absolute inset-0 bg-linear-to-t from-[#08090c] from-5% via-[#08090c]/55 via-45% to-transparent to-85% z-10 pointer-events-none" />
 
         {/* Subtle horizontal gradient: protects left-aligned text while keeping center and right hero artwork vibrant */}
-        <div className="absolute inset-0 bg-linear-to-r from-[#0c0d14]/65 via-[#0c0d14]/20 via-50% to-transparent sm:from-[#0c0d14]/80 sm:via-[#0c0d14]/30 sm:to-transparent z-10 pointer-events-none" />
+        <div className="absolute inset-0 bg-linear-to-r from-[#08090c]/70 via-[#08090c]/25 via-50% to-transparent sm:from-[#08090c]/85 sm:via-[#08090c]/35 sm:to-transparent z-10 pointer-events-none" />
 
         {/* Top Controls: Minimal Header + Slide Switcher */}
         <div className="absolute top-3 sm:top-4 left-3.5 sm:left-6 right-3.5 sm:right-6 flex items-center justify-between z-20">
           <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/10 text-[10px] sm:text-[11px] font-semibold text-purple-300 tracking-wider uppercase">
-              <Sparkles size={11} className="text-purple-400" />
+            <span className="flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/10 font-mono-tech text-[10px] sm:text-[11px] font-medium text-[#f4f1ea]/90 tracking-wider uppercase">
+              <Sparkles size={11} aria-hidden="true" className="text-amber-300" />
               <span className="hidden xs:inline">Recommended</span>
               <span className="xs:hidden">Featured</span>
             </span>
@@ -311,14 +315,16 @@ export const RecommendedBanner: React.FC<RecommendedBannerProps> = ({
               onClick={() => handleWatchInStremio(currentMovie.id)}
             />
 
-            <WatchlistActionButton
-              movieId={currentMovie.id}
-              movieName={currentMovie.name}
-              isInWatchlist={currentMovie.isInWatchlist}
-              isLoading={isAddingId === currentMovie.id}
-              onAdd={(e) => handleAddToWatchlist(e, currentMovie.id, currentMovie.name)}
-              onOpenLogin={onOpenLogin}
-            />
+            {canAddToWatchlist && (
+              <WatchlistActionButton
+                movieId={currentMovie.id}
+                movieName={currentMovie.name}
+                isInWatchlist={currentMovie.isInWatchlist}
+                isLoading={isAddingId === currentMovie.id}
+                onAdd={(e) => handleAddToWatchlist(e, currentMovie.id, currentMovie.name)}
+                onOpenLogin={onOpenLogin}
+              />
+            )}
           </div>
         </div>
 
@@ -330,10 +336,10 @@ export const RecommendedBanner: React.FC<RecommendedBannerProps> = ({
               <button
                 key={movie.id}
                 onClick={() => setCurrentIndex(idx)}
-                className={`relative h-1.5 rounded-full transition-all duration-300 cursor-pointer overflow-hidden ${
+                className={`relative h-1.5 rounded-full transition-[width,background-color] duration-300 cursor-pointer overflow-hidden ${
                   isSelected
-                    ? 'w-6 sm:w-8 bg-purple-500'
-                    : 'w-2 sm:w-2.5 bg-white/20 hover:bg-white/40'
+                    ? 'w-6 sm:w-8 bg-[#f4f1ea]'
+                    : 'w-2 sm:w-2.5 bg-white/25 hover:bg-white/45'
                 }`}
                 title={`Movie ${idx + 1}`}
                 aria-label={`Go to movie ${idx + 1}`}

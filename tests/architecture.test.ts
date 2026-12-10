@@ -308,4 +308,164 @@ describe('Lauren Tan Constraint Engineering: Architecture & Invariant Tests', ()
       expect(violations).toEqual([]);
     });
   });
+
+  describe('Level 7: Supabase RLS, Service-Role & Zero Unfiltered Query Invariants', () => {
+    it('enforces strict service_role RLS and zero anon/authenticated access in supabase_schema.sql', () => {
+      const schemaSql = fs.readFileSync(
+        path.join(__dirname, '..', 'supabase_schema.sql'),
+        'utf8'
+      );
+
+      for (const table of [
+        'watchlist_users',
+        'watchlist_items',
+        'watchlist_custom_lists',
+        'analytics_events',
+        'poll_votes',
+      ]) {
+        expect(schemaSql).toMatch(
+          new RegExp(`ALTER TABLE public\\.${table} ENABLE ROW LEVEL SECURITY;`)
+        );
+        expect(schemaSql).toMatch(
+          new RegExp(`REVOKE ALL ON TABLE public\\.${table} FROM PUBLIC, anon, authenticated;`)
+        );
+        expect(schemaSql).toMatch(
+          new RegExp(`GRANT ALL ON TABLE public\\.${table} TO service_role;`)
+        );
+      }
+
+      expect(schemaSql).not.toMatch(/GRANT\s+ALL\s+ON\s+TABLE[\s\S]*TO\s+anon/i);
+      expect(schemaSql).not.toMatch(/CREATE\s+POLICY[\s\S]*USING\s*\(\s*true\s*\)/i);
+    });
+
+    it('rejects anon/publishable Supabase keys and forbids SUPABASE_ANON_KEY fallback in supabaseClient.js', () => {
+      const clientSource = fs.readFileSync(
+        path.join(__dirname, '..', 'lib', 'db', 'supabaseClient.js'),
+        'utf8'
+      );
+      expect(clientSource).not.toContain('SUPABASE_ANON_KEY');
+
+      const { getSupabaseKeyRole, isAnonOrPublishableKey } = require('../lib/db/supabaseClient');
+
+      const fakeAnonJwt =
+        'eyJhbGciOiJIUzI1NiJ9.' +
+        Buffer.from(JSON.stringify({ role: 'anon' })).toString('base64url') +
+        '.sig';
+      const fakeServiceJwt =
+        'eyJhbGciOiJIUzI1NiJ9.' +
+        Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url') +
+        '.sig';
+
+      expect(getSupabaseKeyRole(fakeAnonJwt)).toBe('anon');
+      expect(isAnonOrPublishableKey(fakeAnonJwt)).toBe(true);
+      expect(isAnonOrPublishableKey('sb_publishable_test123')).toBe(true);
+
+      expect(getSupabaseKeyRole(fakeServiceJwt)).toBe('service_role');
+      expect(isAnonOrPublishableKey(fakeServiceJwt)).toBe(false);
+      expect(isAnonOrPublishableKey('sb_secret_test123')).toBe(false);
+    });
+
+    it('forbids server runtime entrypoints and services from calling full-table ensureLoaded', async () => {
+      const serverEntry = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+      expect(serverEntry).not.toMatch(/ensureLoaded/);
+
+      const servicesDir = path.join(__dirname, '..', 'server', 'services');
+      for (const file of fs.readdirSync(servicesDir)) {
+        if (!/\.(js|ts)$/.test(file)) continue;
+        const content = fs.readFileSync(path.join(servicesDir, file), 'utf8');
+        expect(content).not.toMatch(/ensureLoaded/);
+      }
+
+      // When Supabase is configured, ensureLoaded() must throw instead of scanning entire tables
+      const supabaseClient = require('../lib/db/supabaseClient');
+      jest.spyOn(supabaseClient, 'isSupabaseConfigured').mockReturnValue(true);
+      const { ensureLoaded: directEnsureLoaded } = require('../lib/db/syncStore');
+      await expect(directEnsureLoaded()).rejects.toThrow(/disabled/i);
+    });
+
+    it('prevents auth impersonation by rejecting raw email or UUID in resolveUser', async () => {
+      const email = `spoof_guard_${Date.now()}@example.com`;
+      const authKey = `real_key_${Date.now()}`;
+      const user = await db.resolveUser(authKey, () => ({ email }));
+      expect(user).not.toBeNull();
+
+      expect(await db.resolveUser(email)).toBeNull();
+      expect(await db.resolveUser(user!.id)).toBeNull();
+      expect((await db.resolveUser(authKey))?.id).toBe(user!.id);
+    });
+
+    it('preserves AES-256-GCM decryption across SUPABASE_KEY -> ENCRYPTION_KEY/LEGACY_ENCRYPTION_KEY rotation', () => {
+      const { encryptText, decryptText } = require('../server/services/cryptoService.ts');
+      const savedEnv = { ...process.env };
+      try {
+        delete process.env.ENCRYPTION_KEY;
+        delete process.env.LEGACY_ENCRYPTION_KEY;
+        process.env.SUPABASE_KEY = 'legacy-anon-key-value';
+
+        const encryptedWithLegacy = encryptText('stremio-secret-session-123');
+        expect(encryptedWithLegacy).toMatch(/^enc:/);
+
+        // Rotate to service_role key + master ENCRYPTION_KEY + LEGACY_ENCRYPTION_KEY fallback
+        process.env.ENCRYPTION_KEY = 'new-strong-master-encryption-key';
+        process.env.LEGACY_ENCRYPTION_KEY = 'legacy-anon-key-value';
+        process.env.SUPABASE_KEY = 'new-service-role-key-value';
+
+        expect(decryptText(encryptedWithLegacy)).toBe('stremio-secret-session-123');
+      } finally {
+        process.env = savedEnv;
+      }
+    });
+
+    it('forbids x-stremio-auth headers and stremioAuthKey storage writes anywhere in src/', () => {
+      const srcDir = path.join(__dirname, '..', 'src');
+      const violations: string[] = [];
+
+      const scanDir = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            scanDir(full);
+          } else if (/\.(ts|tsx|js|jsx)$/.test(entry.name)) {
+            const content = fs.readFileSync(full, 'utf8');
+            if (/x-stremio-auth/i.test(content)) {
+              violations.push(`${full}: references x-stremio-auth`);
+            }
+            if (/setItem\(\s*['"]stremioAuthKey['"]/.test(content) || /getItem\(\s*['"]stremioAuthKey['"]/.test(content)) {
+              violations.push(`${full}: persists or reads stremioAuthKey in storage`);
+            }
+          }
+        }
+      };
+
+      scanDir(srcDir);
+      expect(violations).toEqual([]);
+    });
+
+    it('keeps Stremio authKey out of /api/auth/me responses and emits opaque st1. addon URLs', async () => {
+      const { authOperationService, systemOperationService } = require('../server/services');
+      const authKey = `secret_stremio_key_${Date.now()}`;
+      const user = await db.resolveUser(authKey, () => ({ email: 'token_check@example.com' }));
+
+      const sessionRes = await authOperationService.getSessionStatus({
+        authKey,
+        userId: user!.id,
+        user,
+        isAdminVerified: false,
+      });
+      expect(sessionRes.statusCode).toBe(200);
+      expect(sessionRes.body.loggedIn).toBe(true);
+      expect(sessionRes.body.authKey).toBeUndefined();
+      expect(JSON.stringify(sessionRes.body)).not.toContain(authKey);
+
+      const sysInfo = await systemOperationService.getSystemInfo({
+        host: 'stremiowatchlist.vercel.app',
+        baseUrl: 'https://stremiowatchlist.vercel.app',
+        userId: user!.id,
+        port: 7000,
+      });
+      expect(sysInfo.manifestUrl).toMatch(/\/st1\.[^.]+\.[^.]+\/manifest\.json$/);
+      expect(sysInfo.manifestUrl).not.toContain(authKey);
+      expect(sysInfo.stremioInstallUrl).toMatch(/^stremio:\/\/stremiowatchlist\.vercel\.app\/st1\./);
+    });
+  });
 });

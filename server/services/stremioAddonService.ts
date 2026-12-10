@@ -225,8 +225,6 @@ export async function handleCatalog(
 
   if (typeof db.ensureUserLoaded === 'function') {
     await db.ensureUserLoaded(userId);
-  } else {
-    await db.ensureLoaded();
   }
 
   const validCatalogs = ['watchlist_ready', 'watchlist_all', 'watchlist_pending'];
@@ -327,10 +325,10 @@ export async function handleMeta(
   }
 
   if (userId) {
-    if (typeof db.ensureUserLoaded === 'function') {
+    if (typeof db.ensureUserMetaItemLoaded === 'function') {
+      await db.ensureUserMetaItemLoaded(userId, id);
+    } else if (typeof db.ensureUserLoaded === 'function') {
       await db.ensureUserLoaded(userId);
-    } else {
-      await db.ensureLoaded();
     }
   }
   const watchlistItem = userId ? db.getItem(id, userId) : null;

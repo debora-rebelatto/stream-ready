@@ -1,8 +1,103 @@
+import crypto from 'crypto';
 import zlib from 'zlib';
 import type { UserDataDecoded, UserDataDecodedItem } from '../types';
 
+export const DEFAULT_LEGACY_ADDON_CUTOFF_ISO = '2026-12-24T23:59:59Z';
+const ADDON_TOKEN_PREFIX = 'st1.';
+
+function getAddonSigningSecret(): Buffer {
+  const seed =
+    process.env.ADDON_TOKEN_SECRET ||
+    process.env.SESSION_SECRET ||
+    process.env.ENCRYPTION_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_KEY ||
+    'stremio-watchlist-addon-token-dev-seed';
+  return crypto.createHash('sha256').update(seed).digest();
+}
+
 /**
- * Codifica de forma ultracompacta o authKey e os filmes na URL
+ * Generates an opaque, HMAC-SHA256 signed Stremio addon URL token embedding only the userId.
+ * Never embeds the user's Stremio authKey in manifest or catalog URLs.
+ */
+export function createAddonToken(userId: string): string {
+  if (!userId || typeof userId !== 'string') return '';
+  const uidB64 = Buffer.from(userId.trim(), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getAddonSigningSecret())
+    .update(`st1:${uidB64}`)
+    .digest()
+    .subarray(0, 16)
+    .toString('base64url');
+  return `${ADDON_TOKEN_PREFIX}${uidB64}.${sig}`;
+}
+
+/**
+ * Verifies an opaque st1.<uid>.<sig> Stremio addon URL token in constant time.
+ */
+export function verifyAddonToken(
+  token: string | null | undefined
+): { valid: boolean; userId: string | null } {
+  if (!token || typeof token !== 'string' || !token.startsWith(ADDON_TOKEN_PREFIX)) {
+    return { valid: false, userId: null };
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== 'st1' || !parts[1] || !parts[2]) {
+    return { valid: false, userId: null };
+  }
+
+  const [, uidB64, sigB64] = parts;
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', getAddonSigningSecret())
+      .update(`st1:${uidB64}`)
+      .digest()
+      .subarray(0, 16);
+    const providedSig = Buffer.from(sigB64, 'base64url');
+    if (
+      providedSig.length !== expectedSig.length ||
+      !crypto.timingSafeEqual(providedSig, expectedSig)
+    ) {
+      return { valid: false, userId: null };
+    }
+    const userId = Buffer.from(uidB64, 'base64url').toString('utf8').trim();
+    if (!userId) {
+      return { valid: false, userId: null };
+    }
+    return { valid: true, userId };
+  } catch {
+    return { valid: false, userId: null };
+  }
+}
+
+/**
+ * Checks whether legacy z_... addon tokens are still permitted during the 14-day migration window.
+ * Automatically returns false once LEGACY_ADDON_TOKENS_CUTOFF_AT (default 2026-12-24T23:59:59Z) passes.
+ */
+export function isLegacyAddonTokenAllowed(nowMs = Date.now()): boolean {
+  const flag = String(process.env.ALLOW_LEGACY_ADDON_TOKENS ?? 'true')
+    .trim()
+    .toLowerCase();
+  if (flag === 'false' || flag === '0' || flag === 'no') {
+    return false;
+  }
+
+  const cutoffRaw = String(
+    process.env.LEGACY_ADDON_TOKENS_CUTOFF_AT || DEFAULT_LEGACY_ADDON_CUTOFF_ISO
+  ).trim();
+  if (cutoffRaw.toLowerCase() === 'none' || cutoffRaw.toLowerCase() === 'off') {
+    return true;
+  }
+
+  const cutoffMs = Date.parse(cutoffRaw);
+  if (Number.isNaN(cutoffMs)) {
+    return false;
+  }
+  return nowMs <= cutoffMs;
+}
+
+/**
+ * Codifica de forma ultracompacta o authKey e os filmes na URL (formato legado)
  */
 export function encodeUserData(authKey: string, itemsOrIds: any[] = []): string {
   try {
@@ -42,7 +137,7 @@ export function encodeUserData(authKey: string, itemsOrIds: any[] = []): string 
 }
 
 /**
- * Decodifica o parâmetro da URL restaurando os filmes e status
+ * Decodifica o parâmetro da URL restaurando os filmes e status (formato legado)
  */
 export function decodeUserData(param: string): UserDataDecoded {
   if (!param) return { authKey: '', items: [], ids: [] };
@@ -94,6 +189,10 @@ export function decodeUserData(param: string): UserDataDecoded {
 }
 
 export const userDataService = {
+  DEFAULT_LEGACY_ADDON_CUTOFF_ISO,
+  createAddonToken,
+  verifyAddonToken,
+  isLegacyAddonTokenAllowed,
   encodeUserData,
   decodeUserData,
 };

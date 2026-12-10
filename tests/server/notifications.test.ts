@@ -265,7 +265,9 @@ describe('Automated Notifications (Telegram, Discord, Email)', () => {
       const bucket = db.ensureUserBucket(email);
       bucket.isAdmin = false;
       bucket.settings.stremioAuthKey = authKey;
-      await db.resolveUser(authKey, () => ({ email }));
+      const resolved = await db.resolveUser(authKey, () => ({ email }));
+      const { createSessionToken } = require('../../lib/session');
+      const sessionCookie = `sw_session=${createSessionToken(resolved!.id)}`;
 
       const routes: Record<string, Function> = {};
       const mockApp = {
@@ -296,7 +298,7 @@ describe('Automated Notifications (Telegram, Discord, Email)', () => {
 
       await handler(
         {
-          headers: { 'x-stremio-auth': authKey },
+          headers: { cookie: sessionCookie },
           body: { channel: 'email' },
           get: () => 'localhost:7000',
           protocol: 'http',

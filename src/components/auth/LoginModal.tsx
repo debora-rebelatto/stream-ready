@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useAuth } from '../../context/useAppContext';
-import { X, Lock, Key, Mail } from 'lucide-react';
+import { X, Lock, Key, Mail, ArrowRight } from 'lucide-react';
 import { Spinner } from '../common';
 
 interface LoginModalProps {
@@ -16,6 +16,20 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const [authKey, setAuthKeyInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const titleId = useId();
+  const emailId = useId();
+  const passwordId = useId();
+  const authKeyId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -55,114 +69,149 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-[min(28rem,calc(100vw-1.5rem))] sm:max-w-md min-w-0 bg-[#151824] border border-white/10 rounded-2xl shadow-2xl z-10 my-auto max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Header - Fixed at top of modal */}
-        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 bg-[#151824] shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="p-1.5 rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-400 shrink-0">
-              <Lock size={16} />
-            </div>
-            <h3 className="text-sm sm:text-base font-bold text-white tracking-tight truncate">
-              Sign in with Stremio
-            </h3>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative w-full max-w-[min(28rem,calc(100vw-1.5rem))] sm:max-w-md min-w-0 bg-[#0e1015] text-[#f4f1ea] border border-white/10 rounded-2xl shadow-[0_24px_70px_rgba(0,0,0,0.75)] z-10 my-auto max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none"
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4 border-b border-white/[0.08] bg-[#0a0c10] shrink-0">
+          <div className="min-w-0">
+            <h2
+              id={titleId}
+              className="text-lg sm:text-xl font-semibold text-[#f4f1ea] tracking-[-0.02em] leading-tight"
+            >
+              Sign in with{' '}
+              <span className="font-editorial italic font-normal text-[1.12em]">Stremio</span>
+            </h2>
+            <p className="text-xs text-[#9e9b93] mt-1">
+              Connect once to sync verified releases across your Smart TVs &amp; devices.
+            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 active:bg-white/10 transition-colors cursor-pointer touch-manipulation min-w-8 min-h-8 shrink-0 flex items-center justify-center"
+            className="p-1.5 rounded-lg text-[#9e9b93] hover:text-[#f4f1ea] hover:bg-white/[0.06] active:scale-[0.96] transition-[transform,color,background-color] duration-150 cursor-pointer touch-manipulation min-w-8 min-h-8 shrink-0 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             aria-label="Close dialog"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-w-0">
+        <div className="p-5 sm:p-6 overflow-y-auto overflow-x-hidden overscroll-contain custom-scrollbar flex-1 min-w-0">
           {/* Tab switch */}
-          <div className="grid grid-cols-2 gap-1.5 mb-4 p-1 rounded-xl bg-white/5 border border-white/5 shrink-0">
+          <div
+            role="tablist"
+            aria-label="Sign in method"
+            className="grid grid-cols-2 gap-1 mb-5 p-1 rounded-xl bg-[#08090c] border border-white/10 shrink-0"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'creds'}
               onClick={() => {
                 setTab('creds');
                 setErrorMsg('');
               }}
-              className={`min-w-0 py-2 px-2 text-[11px] sm:text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 text-center truncate touch-manipulation ${
+              className={`min-w-0 py-2 px-2.5 text-[11px] sm:text-xs font-medium rounded-lg transition-[background-color,color,border-color] duration-150 cursor-pointer flex items-center justify-center gap-1.5 text-center truncate touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                 tab === 'creds'
-                  ? 'bg-[#7b42f6] text-white shadow'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-[#181b24] text-[#f4f1ea] border border-white/12'
+                  : 'text-[#9e9b93] hover:text-[#f4f1ea] border border-transparent'
               }`}
             >
-              <Mail size={13} className="shrink-0" />
-              <span className="truncate">Email & Password</span>
+              <Mail size={13} aria-hidden="true" className="shrink-0" />
+              <span className="truncate">Email &amp; Password</span>
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'key'}
               onClick={() => {
                 setTab('key');
                 setErrorMsg('');
               }}
-              className={`min-w-0 py-2 px-2 text-[11px] sm:text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 text-center truncate touch-manipulation ${
+              className={`min-w-0 py-2 px-2.5 text-[11px] sm:text-xs font-medium rounded-lg transition-[background-color,color,border-color] duration-150 cursor-pointer flex items-center justify-center gap-1.5 text-center truncate touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                 tab === 'key'
-                  ? 'bg-[#7b42f6] text-white shadow'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-[#181b24] text-[#f4f1ea] border border-white/12'
+                  : 'text-[#9e9b93] hover:text-[#f4f1ea] border border-transparent'
               }`}
             >
-              <Key size={13} className="shrink-0" />
+              <Key size={13} aria-hidden="true" className="shrink-0" />
               <span className="truncate">Access Key (AuthKey)</span>
             </button>
           </div>
 
           {errorMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-300 break-words">
+            <div
+              role="alert"
+              className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-400/30 text-xs text-rose-200 break-words"
+            >
               {errorMsg}
             </div>
           )}
 
           {/* Form: Credentials */}
           {tab === 'creds' && (
-            <form onSubmit={handleSubmitCreds} className="space-y-3.5">
+            <form onSubmit={handleSubmitCreds} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1">
+                <label
+                  htmlFor={emailId}
+                  className="block text-xs font-medium text-[#d6d3cb] mb-1.5"
+                >
                   Stremio Email
                 </label>
                 <input
+                  id={emailId}
+                  name="email"
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="your-email@example.com"
+                  placeholder="you@example.com"
                   autoComplete="email"
                   autoCapitalize="none"
                   autoCorrect="off"
+                  spellCheck={false}
                   inputMode="email"
-                  className="w-full bg-[#1f2438] border border-white/10 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition-colors"
+                  className="w-full bg-[#08090c] border border-white/12 rounded-xl px-3.5 py-2.5 sm:py-2.5 text-base sm:text-sm text-[#f4f1ea] placeholder-[#6b6860] focus:outline-none focus:border-emerald-400/70 focus-visible:ring-2 focus-visible:ring-emerald-400/20 transition-[border-color,box-shadow] duration-150"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1">
+                <label
+                  htmlFor={passwordId}
+                  className="block text-xs font-medium text-[#d6d3cb] mb-1.5"
+                >
                   Stremio Password
                 </label>
                 <input
+                  id={passwordId}
+                  name="password"
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Your password"
+                  placeholder="Enter your password"
                   autoComplete="current-password"
-                  className="w-full bg-[#1f2438] border border-white/10 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition-colors"
+                  className="w-full bg-[#08090c] border border-white/12 rounded-xl px-3.5 py-2.5 sm:py-2.5 text-base sm:text-sm text-[#f4f1ea] placeholder-[#6b6860] focus:outline-none focus:border-emerald-400/70 focus-visible:ring-2 focus-visible:ring-emerald-400/20 transition-[border-color,box-shadow] duration-150"
                 />
               </div>
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full min-h-11 py-3 sm:py-2.5 mt-2 rounded-xl bg-[#7b42f6] hover:bg-[#6a34e0] active:scale-[0.99] text-white text-sm sm:text-xs font-bold tracking-wide transition-all shadow-md cursor-pointer disabled:opacity-50 touch-manipulation flex items-center justify-center gap-2"
+                className="w-full min-h-11 py-3 sm:py-2.5 mt-1 rounded-xl bg-[#f4f1ea] hover:bg-white active:scale-[0.98] disabled:active:scale-100 text-[#08090c] text-sm font-semibold transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer disabled:opacity-50 touch-manipulation flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1015]"
               >
                 {isLoading ? (
                   <>
-                    <Spinner size="sm" variant="white" decorative />
-                    <span>Signing in...</span>
+                    <Spinner size="sm" variant="dark" decorative />
+                    <span>Signing in…</span>
                   </>
                 ) : (
-                  'Sign in with Stremio'
+                  <>
+                    <span>Sign in with Stremio</span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </>
                 )}
               </button>
             </form>
@@ -170,40 +219,45 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
           {/* Form: AuthKey */}
           {tab === 'key' && (
-            <form onSubmit={handleSubmitKey} className="space-y-3.5">
+            <form onSubmit={handleSubmitKey} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1">
+                <label
+                  htmlFor={authKeyId}
+                  className="block text-xs font-medium text-[#d6d3cb] mb-1.5"
+                >
                   AuthKey (Session Key)
                 </label>
                 <input
+                  id={authKeyId}
+                  name="authKey"
                   type="text"
                   required
                   value={authKey}
                   onChange={(e) => setAuthKeyInput(e.target.value)}
-                  placeholder="Paste your AuthKey here..."
+                  placeholder="Paste your AuthKey…"
                   autoComplete="off"
                   autoCapitalize="none"
                   autoCorrect="off"
-                  spellCheck="false"
-                  className="w-full bg-[#1f2438] border border-white/10 rounded-xl px-3.5 py-2.5 sm:py-2 text-base sm:text-xs text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 font-mono transition-colors"
+                  spellCheck={false}
+                  className="w-full bg-[#08090c] border border-white/12 rounded-xl px-3.5 py-2.5 text-base sm:text-xs text-[#f4f1ea] placeholder-[#6b6860] focus:outline-none focus:border-emerald-400/70 focus-visible:ring-2 focus-visible:ring-emerald-400/20 font-mono-tech transition-[border-color,box-shadow] duration-150"
                 />
-                <div className="text-[11px] text-gray-400 mt-2 leading-relaxed bg-white/[0.03] p-2.5 rounded-lg border border-white/5">
+                <div className="text-[11px] text-[#9e9b93] mt-2.5 leading-relaxed bg-[#08090c] p-3 rounded-xl border border-white/[0.08]">
                   <p>
                     Useful if you sign in with Google or Facebook. On{' '}
                     <a
                       href="https://web.stremio.com"
                       target="_blank"
                       rel="noreferrer"
-                      className="text-purple-400 underline font-medium hover:text-purple-300"
+                      className="text-[#f4f1ea] underline decoration-white/35 hover:decoration-white font-medium"
                     >
                       web.stremio.com
                     </a>
                     :
                   </p>
-                  <p className="mt-1">
-                    Open the browser console and run:{' '}
-                    <code className="block mt-1 font-mono text-[10px] sm:text-[11px] bg-black/50 p-1.5 rounded border border-white/10 break-all select-all text-purple-200">
-                      localStorage.getItem('authKey')
+                  <p className="mt-1.5">
+                    Open the browser console and run:
+                    <code className="block mt-1.5 font-mono-tech text-[10px] sm:text-[11px] bg-white/[0.04] px-2.5 py-2 rounded-lg border border-white/10 break-all select-all text-emerald-300">
+                      localStorage.getItem(&apos;authKey&apos;)
                     </code>
                   </p>
                 </div>
@@ -211,39 +265,46 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full min-h-11 py-3 sm:py-2.5 mt-2 rounded-xl bg-[#7b42f6] hover:bg-[#6a34e0] active:scale-[0.99] text-white text-sm sm:text-xs font-bold tracking-wide transition-all shadow-md cursor-pointer disabled:opacity-50 touch-manipulation flex items-center justify-center gap-2"
+                className="w-full min-h-11 py-3 sm:py-2.5 mt-1 rounded-xl bg-[#f4f1ea] hover:bg-white active:scale-[0.98] disabled:active:scale-100 text-[#08090c] text-sm font-semibold transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer disabled:opacity-50 touch-manipulation flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1015]"
               >
                 {isLoading ? (
                   <>
-                    <Spinner size="sm" variant="white" decorative />
-                    <span>Validating...</span>
+                    <Spinner size="sm" variant="dark" decorative />
+                    <span>Validating…</span>
                   </>
                 ) : (
-                  'Validate AuthKey'
+                  <>
+                    <span>Validate AuthKey</span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </>
                 )}
               </button>
             </form>
           )}
 
           {/* Registration Helper Link */}
-          <div className="mt-3 text-center text-xs text-gray-400">
-            <span>Don't have a Stremio account yet? </span>
+          <div className="mt-4 text-center text-xs text-[#9e9b93]">
+            <span>Don&apos;t have a Stremio account yet? </span>
             <a
               href="https://www.stremio.com/register"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-purple-400 hover:text-purple-300 font-semibold underline"
+              className="text-[#f4f1ea] hover:text-white font-medium underline decoration-white/35 hover:decoration-white"
             >
               Sign up free on Stremio.com
             </a>
           </div>
 
-          {/* Notice */}
-          <div className="mt-3 p-3 rounded-xl bg-black/30 border border-white/5 text-[11px] text-gray-400 leading-relaxed flex items-start gap-2">
-            <Lock className="w-3.5 h-3.5 text-purple-400 shrink-0 mt-0.5" />
+          {/* Security Notice */}
+          <div className="mt-4 pt-4 border-t border-white/[0.08] text-[11px] text-[#8f8b83] leading-relaxed flex items-start gap-2.5">
+            <Lock
+              aria-hidden="true"
+              className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5"
+            />
             <span className="min-w-0">
-              <strong>Security:</strong> Authentication connects directly with the official Stremio
-              API (<code>api.strem.io</code>) over encrypted TLS.
+              <strong className="text-[#d6d3cb] font-medium">Encrypted connection:</strong>{' '}
+              Authenticates directly with the official Stremio API (
+              <code className="font-mono-tech text-[#d6d3cb]">api.strem.io</code>) over TLS.
             </span>
           </div>
         </div>

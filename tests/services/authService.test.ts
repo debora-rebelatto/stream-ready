@@ -7,27 +7,12 @@ describe('authService', () => {
     jest.restoreAllMocks();
   });
 
-  describe('armazenamento local (getAuthKey, setAuthKey, clearAuth)', () => {
-    test('deve retornar null quando authKey não estiver definido', () => {
-      expect(authService.getAuthKey()).toBeNull();
-    });
-
-    test('deve salvar e recuperar authKey no localStorage', () => {
-      authService.setAuthKey('minha_chave_123');
-      expect(authService.getAuthKey()).toBe('minha_chave_123');
-      expect(localStorage.getItem('stremioEmail')).toBeNull();
-    });
-
-    test('deve salvar também o e-mail quando fornecido em setAuthKey', () => {
-      authService.setAuthKey('minha_chave_456', 'user@example.com');
-      expect(authService.getAuthKey()).toBe('minha_chave_456');
-      expect(localStorage.getItem('stremioEmail')).toBe('user@example.com');
-    });
-
-    test('deve limpar chaves e e-mail com clearAuth', () => {
-      authService.setAuthKey('chave_a_remover', 'teste@teste.com');
+  describe('limpeza de credenciais legadas (clearAuth)', () => {
+    test('deve remover qualquer chave legada no localStorage com clearAuth', () => {
+      localStorage.setItem('stremioAuthKey', 'chave_legada');
+      localStorage.setItem('stremioEmail', 'teste@teste.com');
       authService.clearAuth();
-      expect(authService.getAuthKey()).toBeNull();
+      expect(localStorage.getItem('stremioAuthKey')).toBeNull();
       expect(localStorage.getItem('stremioEmail')).toBeNull();
     });
   });
@@ -46,7 +31,6 @@ describe('authService', () => {
       const creds = { email: 'user@test.com', password: 'secretpassword' };
       const mockLoginResponse = {
         success: true,
-        authKey: 'auth_abc_123',
         user: { id: 'u1', email: 'user@test.com' },
       };
       const spy = jest.spyOn(api, 'login').mockResolvedValue(mockLoginResponse);

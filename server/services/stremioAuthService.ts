@@ -1,4 +1,4 @@
-import { encodeUserData, decodeUserData } from './userDataService.ts';
+import { createAddonToken, decodeUserData } from './userDataService.ts';
 import type { StremioUser, StremioLoginResult, StremioWatchedMovie } from '../types';
 
 const STREMIO_API = 'https://api.strem.io/api';
@@ -199,12 +199,13 @@ export async function saveAccountWatchlist(
   authKey: string,
   baseUrl: string,
   items: any[],
-  baseManifest: any
+  baseManifest: any,
+  userId?: string
 ): Promise<boolean> {
   if (!authKey) return false;
   try {
-    const encoded = encodeUserData(authKey, []);
-    const manifestUrl = `${baseUrl}/${encoded}/manifest.json`;
+    const token = userId ? createAddonToken(userId) : '';
+    const manifestUrl = token ? `${baseUrl}/${token}/manifest.json` : `${baseUrl}/manifest.json`;
 
     const getRes = await fetch(`${STREMIO_API}/addonCollectionGet`, {
       method: 'POST',

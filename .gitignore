@@ -18,3 +18,4 @@ data/*.local.json
 !src/**
 !server/**
 !tests/**
+.env*

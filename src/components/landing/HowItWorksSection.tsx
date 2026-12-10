@@ -1,52 +1,58 @@
 import React from 'react';
 
+const STEPS = [
+  {
+    num: '01',
+    accent: 'text-purple-400',
+    title: 'Connect your Stremio account',
+    description:
+      'Link your Stremio account in one click. Because player addons are read-only, connecting here installs the addon to your cloud profile and keeps every TV in sync.',
+  },
+  {
+    num: '02',
+    accent: 'text-amber-300',
+    title: 'Queue upcoming films here',
+    description:
+      'Search any cinema release or paste an IMDb link on this dashboard. Pick your minimum quality target — 1080p Full HD or 4K Ultra HD.',
+  },
+  {
+    num: '03',
+    accent: 'text-emerald-400',
+    title: 'Get alerted & press play on TV',
+    description:
+      'The moment a verified clean release lands, receive an alert on Telegram, Discord, or Email and stream directly from your Stremio Home row.',
+  },
+];
+
 export const HowItWorksSection: React.FC = () => {
   return (
-    <section className="max-w-4xl mx-auto px-4">
-      <div className="text-center max-w-lg mx-auto mb-12">
-        <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight mb-2">
-          Get Started in 60 Seconds
+    <section className="max-w-6xl mx-auto px-4">
+      <div className="max-w-xl mb-10">
+        <h2 className="text-2xl sm:text-3xl font-semibold text-[#f4f1ea] tracking-[-0.025em] leading-tight mb-2">
+          How it works
         </h2>
-        <p className="text-xs sm:text-sm text-gray-400">
-          No complicated terminal setups or manual port forwarding.
+        <p className="text-sm text-[#9e9b93]">
+          No self-hosting, no terminal scripts, and no manual catalog refreshes.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative">
-        <div className="p-6 rounded-2xl bg-[#141624] border border-white/10 relative">
-          <div className="w-8 h-8 rounded-full bg-[#7b42f6] text-white font-bold text-xs flex items-center justify-center mb-4 shadow-md">
-            1
-          </div>
-          <h4 className="text-sm font-bold text-white mb-1.5">Connect Stremio (Required)</h4>
-          <p className="text-xs text-gray-400 leading-relaxed">
-            Connect your Stremio account with 1-click. Since player addons are read-only, linking
-            your account enables cloud synchronization across all your TV and mobile devices.
-          </p>
-        </div>
-
-        <div className="p-6 rounded-2xl bg-[#141624] border border-white/10 relative">
-          <div className="w-8 h-8 rounded-full bg-[#7b42f6] text-white font-bold text-xs flex items-center justify-center mb-4 shadow-md">
-            2
-          </div>
-          <h4 className="text-sm font-bold text-white mb-1.5">Add Movies on Website</h4>
-          <p className="text-xs text-gray-400 leading-relaxed">
-            Search for any cinema or upcoming movie directly on this dashboard. Adding movies
-            happens here on the site because Stremio does not permit adding movies inside the
-            player.
-          </p>
-        </div>
-
-        <div className="p-6 rounded-2xl bg-[#141624] border border-white/10 relative">
-          <div className="w-8 h-8 rounded-full bg-emerald-500 text-white font-bold text-xs flex items-center justify-center mb-4 shadow-md">
-            3
-          </div>
-          <h4 className="text-sm font-bold text-white mb-1.5">Get Alerted &amp; Watch in 1080p/4K</h4>
-          <p className="text-xs text-gray-400 leading-relaxed">
-            When quality releases drop, receive instant alerts via Telegram, Discord, or Email and
-            stream directly from your TV Stremio Home Catalog.
-          </p>
-        </div>
-      </div>
+      <ol className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10">
+        {STEPS.map((step) => (
+          <li key={step.num} className="pt-6 border-t border-white/12">
+            <div className="flex items-baseline justify-between mb-4">
+              <span className="font-editorial text-4xl text-[#f4f1ea]/35 tabular-nums leading-none">
+                {step.num}
+              </span>
+              <span
+                aria-hidden="true"
+                className={`w-1.5 h-1.5 rounded-full bg-current ${step.accent}`}
+              />
+            </div>
+            <h3 className="text-base font-semibold text-[#f4f1ea] mb-2">{step.title}</h3>
+            <p className="text-xs sm:text-sm text-[#9e9b93] leading-relaxed">{step.description}</p>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 };

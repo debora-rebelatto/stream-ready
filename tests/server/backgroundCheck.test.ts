@@ -1,5 +1,8 @@
 jest.mock('../../lib/db', () => ({
+  isSupabaseConfigured: jest.fn().mockReturnValue(false),
   ensureLoaded: jest.fn().mockResolvedValue(true),
+  loadCronPendingBatch: jest.fn(),
+  loadCronAutoSyncUsers: jest.fn(),
   getAllUsers: jest.fn().mockReturnValue([]),
   getAllUsersItems: jest.fn().mockReturnValue([]),
   getItems: jest.fn().mockReturnValue([]),
@@ -8,6 +11,11 @@ jest.mock('../../lib/db', () => ({
   isItemReady: jest.fn((item: any) => Boolean(item?.has1080pPlus)),
   updateItem: jest.fn(async (_id: string, patch: any) => ({ ...patch })),
   syncWatchedWithStremio: jest.fn().mockResolvedValue({ count: 0 }),
+}));
+
+jest.mock('../../lib/stremioAuth', () => ({
+  getUserInfo: jest.fn(),
+  saveAccountWatchlist: jest.fn().mockResolvedValue(true),
 }));
 
 jest.mock('../../lib/qualityChecker', () => ({
@@ -25,8 +33,10 @@ const { checkMovieQuality } = require('../../lib/qualityChecker');
 const {
   runBackgroundCheck,
   triggerUserOnDemandSync,
+  syncAddonUrlWithAccount,
   userSyncThrottle,
 } = require('../../server/utils/requestContext');
+const stremioAuth = require('../../lib/stremioAuth');
 const { isItemUnreleased } = require('../../lib/db/qualityEvaluator');
 
 describe('Background quality check rotation & reliability', () => {
@@ -35,7 +45,10 @@ describe('Background quality check rotation & reliability', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     userSyncThrottle.clear();
+    db.isSupabaseConfigured.mockReturnValue(false);
     db.ensureLoaded.mockResolvedValue(true);
+    db.loadCronPendingBatch.mockResolvedValue([]);
+    db.loadCronAutoSyncUsers.mockResolvedValue([]);
     db.getAllUsers.mockReturnValue([]);
     db.getAllUsersItems.mockReturnValue([]);
     db.getItems.mockReturnValue([]);
@@ -308,5 +321,71 @@ describe('Background quality check rotation & reliability', () => {
         isWatched: false,
       })
     ).toBe(false);
+  });
+
+  test('runBackgroundCheck uses SQL-filtered cron loaders when Supabase is configured and never calls ensureLoaded', async () => {
+    process.env.VERCEL = '1';
+    db.isSupabaseConfigured.mockReturnValue(true);
+    db.loadCronPendingBatch.mockResolvedValue([
+      {
+        userId: 'user-sql-1',
+        item: {
+          id: 'tt7777777',
+          type: 'movie',
+          name: 'Targeted Movie',
+          year: '2026',
+          has1080pPlus: false,
+          isWatched: false,
+          lastChecked: null,
+        },
+      },
+    ]);
+    db.loadCronAutoSyncUsers.mockResolvedValue([
+      {
+        id: 'user-sync-1',
+        email: 'sync@example.com',
+        authKey: 'auth-sync-1',
+        settings: { autoSyncWatched: true },
+      },
+    ]);
+    checkMovieQuality.mockResolvedValue({
+      has1080pPlus: true,
+      isReady: true,
+      bestQuality: '1080p FHD',
+      streamCount: 9,
+      checkedAt: new Date().toISOString(),
+    });
+
+    const summary = await runBackgroundCheck();
+
+    expect(db.ensureLoaded).not.toHaveBeenCalled();
+    expect(db.loadCronPendingBatch).toHaveBeenCalledWith(30);
+    expect(db.loadCronAutoSyncUsers).toHaveBeenCalledTimes(1);
+    expect(summary.uniqueCheckedCount).toBe(1);
+    expect(summary.syncedUsersCount).toBe(1);
+  });
+
+  test('syncAddonUrlWithAccount skips localhost origins and degraded Supabase configs without overwriting cloud backup', async () => {
+    const saveMock = stremioAuth.saveAccountWatchlist as jest.Mock;
+    saveMock.mockClear();
+    const savedSupabaseUrl = process.env.SUPABASE_URL;
+
+    try {
+      await syncAddonUrlWithAccount('auth_1', 'http://localhost:7000', 'u_1');
+      await syncAddonUrlWithAccount('auth_1', 'http://127.0.0.1:5173', 'u_1');
+      expect(saveMock).not.toHaveBeenCalled();
+
+      process.env.SUPABASE_URL = 'https://example.supabase.co';
+      db.isSupabaseConfigured.mockReturnValue(false);
+      await syncAddonUrlWithAccount('auth_1', 'https://stremiowatchlist.vercel.app', 'u_1');
+      expect(saveMock).not.toHaveBeenCalled();
+
+      db.isSupabaseConfigured.mockReturnValue(true);
+      await syncAddonUrlWithAccount('auth_1', 'https://stremiowatchlist.vercel.app', 'u_1');
+      expect(saveMock).toHaveBeenCalledTimes(1);
+    } finally {
+      if (savedSupabaseUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = savedSupabaseUrl;
+    }
   });
 });

@@ -46,7 +46,9 @@ const PREFIX = 'enc:';
 function getCandidateKeys(): Buffer[] {
   const seeds = [
     process.env.ENCRYPTION_KEY,
+    process.env.LEGACY_ENCRYPTION_KEY,
     process.env.SUPABASE_KEY,
+    process.env.SUPABASE_ANON_KEY,
     'stremio-good-quality-tracker-master-key-seed',
   ].filter(Boolean) as string[];
   return Array.from(new Set(seeds)).map((s) => crypto.createHash('sha256').update(s).digest());

@@ -1,12 +1,23 @@
 const db = require('../../lib/db');
-const { buildAdminAnalyticsReport } = require('../../lib/adminAnalytics');
+const { buildAdminAnalyticsReport, formatPollMetrics } = require('../../lib/adminAnalytics');
 const { watchlistRepository } = require('./watchlistRepository');
 
 /**
- * Retrieves raw user/item/event data from the persistence layer and delegates
- * report aggregation to adminAnalyticsService (lib/adminAnalytics).
+ * Retrieves aggregated admin analytics via Postgres RPC in Supabase mode,
+ * or aggregates in-memory data in local/test mode.
  */
 async function getAdminAnalytics(timeRange = 'all') {
+  if (typeof db.isSupabaseConfigured === 'function' && db.isSupabaseConfigured()) {
+    const snapshot = await db.getAdminAnalyticsSnapshot(timeRange);
+    if (!snapshot || typeof snapshot !== 'object') {
+      throw new Error('Failed to load admin analytics snapshot from Supabase');
+    }
+    return {
+      ...snapshot,
+      pollResults: formatPollMetrics(snapshot.pollResults),
+    };
+  }
+
   await db.ensureLoaded();
 
   const users = db.getAllUsers() || [];

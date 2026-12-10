@@ -1,5 +1,6 @@
 import React from 'react';
-import { Sparkles, ArrowRight, Play, Check, Info } from 'lucide-react';
+import { ArrowRight, Play, Check } from 'lucide-react';
+import { ProjectionQualityStage } from './ProjectionQualityStage';
 
 export interface LandingHeroSectionProps {
   installUrl: string;
@@ -15,70 +16,68 @@ export const LandingHeroSection: React.FC<LandingHeroSectionProps> = ({
   onInstallClick,
 }) => {
   return (
-    <section className="relative text-center max-w-4xl mx-auto pt-4 sm:pt-10 px-4">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-150 h-87.5 bg-linear-to-tr from-purple-600/25 via-indigo-600/15 to-transparent blur-[140px] rounded-full pointer-events-none -z-10" />
+    <section className="max-w-6xl mx-auto pt-4 sm:pt-10 px-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        {/* Editorial Left Column */}
+        <div className="lg:col-span-6 text-left">
+          <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold text-[#f4f1ea] tracking-[-0.03em] leading-[1.06] mb-6">
+            Watch new cinema the way it was{' '}
+            <span className="font-editorial italic font-normal text-[#f4f1ea] tracking-[-0.01em] text-[1.12em]">
+              meant to be seen.
+            </span>
+          </h1>
 
-      <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black text-white tracking-tight leading-[1.08] mb-6">
-        Never watch a blurry <br className="hidden sm:inline" />
-        <span className="text-transparent bg-clip-text bg-linear-to-r from-red-400 via-rose-300 to-amber-300 line-through decoration-red-500/80 mr-3">
-          CAM recording
-        </span>
-        again.
-      </h1>
+          <p className="text-base sm:text-lg text-[#a8a49c] max-w-xl leading-relaxed mb-8">
+            Track upcoming films and let our cloud engine monitor release sources 24/7. Shaky CAM
+            recordings stay blocked; verified{' '}
+            <strong className="text-[#f4f1ea] font-medium">1080p FHD &amp; 4K UHD</strong> releases
+            land straight on your Smart TV home screen.
+          </p>
 
-      <p className="text-base sm:text-xl text-gray-300 max-w-2xl mx-auto leading-relaxed mb-6 font-normal">
-        Track upcoming cinema releases and let our cloud engine scan stream sources 24/7. When
-        pristine <strong className="text-white font-semibold">1080p FHD &amp; 4K UHD</strong>{' '}
-        arrives, it lands straight on your Smart TV home screen.
-      </p>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-5">
+            <button
+              type="button"
+              onClick={onOpenLogin}
+              className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#f4f1ea] hover:bg-white text-[#08090c] font-semibold text-sm active:scale-[0.97] motion-reduce:active:scale-100 transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08090c]"
+            >
+              <span>Connect Stremio &amp; Start Tracking</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
 
-      <div className="mx-auto max-w-2xl mb-8 p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs sm:text-sm text-left flex items-start gap-3 shadow-lg">
-        <Info size={18} className="text-amber-400 shrink-0 mt-0.5" />
-        <div>
-          <strong className="text-white block font-semibold mb-0.5">
-            Account Connection Required to Track Movies
-          </strong>
-          <span className="text-xs text-amber-200/90 leading-relaxed block">
-            Stremio addons are read-only inside the media player. To track movies, you must{' '}
-            <strong>connect your Stremio account</strong> below so you can search and add movies on
-            this website. Our system automatically installs the addon to your cloud account and
-            syncs across all your devices!
-          </span>
+            <a
+              href={installUrl || '#'}
+              onClick={onInstallClick}
+              className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/12 hover:border-white/25 text-[#f4f1ea] font-medium text-sm active:scale-[0.97] motion-reduce:active:scale-100 transition-[transform,background-color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80"
+            >
+              <Play size={13} fill="currentColor" aria-hidden="true" className="text-purple-400" />
+              <span>Install Addon</span>
+            </a>
+          </div>
+
+          <p className="text-xs text-[#8f8b83] leading-relaxed max-w-lg mb-8">
+            Stremio addons are read-only inside the player — connect your Stremio account once here
+            to add movies and auto-sync across every TV and device.
+          </p>
+
+          <div className="pt-6 border-t border-white/10 flex flex-wrap items-center gap-x-6 gap-y-2.5 font-mono-tech text-[11px] text-[#9e9b93]">
+            <span className="inline-flex items-center gap-1.5">
+              <Check size={13} aria-hidden="true" className="text-emerald-400" />
+              <span>100% Free &amp; Open Source</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check size={13} aria-hidden="true" className="text-emerald-400" />
+              <span>Zero Ads or Telemetry</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check size={13} aria-hidden="true" className="text-emerald-400" />
+              <span>Smart TV &amp; Debrid Ready</span>
+            </span>
+          </div>
         </div>
-      </div>
 
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mb-10">
-        <button
-          onClick={onOpenLogin}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-linear-to-r from-[#7b42f6] to-indigo-600 hover:from-[#6a34e0] hover:to-indigo-500 text-white font-bold text-sm shadow-[0_0_30px_rgba(123,66,246,0.55)] hover:shadow-[0_0_40px_rgba(123,66,246,0.75)] transition-all cursor-pointer transform hover:-translate-y-0.5"
-        >
-          <Sparkles size={17} />
-          <span>Connect Stremio &amp; Start Tracking</span>
-          <ArrowRight size={16} />
-        </button>
-
-        <a
-          href={installUrl || '#'}
-          onClick={onInstallClick}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-white font-semibold text-sm transition-all cursor-pointer"
-        >
-          <Play size={15} fill="currentColor" />
-          <span>1-Click Install to Stremio</span>
-        </a>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 text-xs text-gray-400">
-        <div className="flex items-center gap-1.5">
-          <Check size={15} className="text-emerald-400" />
-          <span>100% Free &amp; Open Source</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Check size={15} className="text-emerald-400" />
-          <span>No Ads or Data Collection</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Check size={15} className="text-emerald-400" />
-          <span>Smart TV &amp; Debrid Synced</span>
+        {/* Interactive Screening Stage */}
+        <div className="lg:col-span-6">
+          <ProjectionQualityStage />
         </div>
       </div>
     </section>

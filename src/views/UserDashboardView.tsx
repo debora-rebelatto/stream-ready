@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, Palette } from 'lucide-react';
+import { Shield, Palette, Lock } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { useDashboardController } from '../controllers/useDashboardController';
 import {
@@ -84,6 +84,7 @@ export const UserDashboardView: React.FC = () => {
     handleQuickAddTopMovie,
     userMovieIdSet,
     adminKpis,
+    isAdminUnlocked,
     isSetupWizardOpen,
     setupWizardMode,
     handleOpenSetupWizardReview,
@@ -150,7 +151,7 @@ export const UserDashboardView: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0c0d14]">
+    <div className="min-h-screen flex flex-col bg-[#08090c] text-[#f4f1ea]">
       <Navbar
         onOpenSettings={handleOpenSettings}
         onOpenAdmin={handleOpenAdmin}
@@ -163,17 +164,17 @@ export const UserDashboardView: React.FC = () => {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {user?.isAdmin && (
           <div className="mb-6 space-y-4">
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-950/40 via-purple-900/25 to-indigo-950/30 border border-purple-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg shadow-purple-950/20">
+            <div className="p-4 rounded-2xl bg-[#0e1015] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-300 shrink-0">
-                  <Shield size={20} />
+                <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/25 text-amber-300 shrink-0">
+                  <Shield size={18} aria-hidden="true" />
                 </div>
                 <div>
-                  <span className="text-xs font-bold text-white block">
-                    Admin Analytics &amp; Service Adoption Available
+                  <span className="text-xs font-semibold text-[#f4f1ea] block">
+                    Admin Analytics &amp; Service Adoption
                   </span>
-                  <span className="text-[11px] text-gray-300">
-                    Track platform conversion funnels, active user retention, and feature usage.
+                  <span className="text-[11px] text-[#9e9b93]">
+                    Track conversion funnels, active retention, and platform health.
                   </span>
                 </div>
               </div>
@@ -184,24 +185,49 @@ export const UserDashboardView: React.FC = () => {
                   onClick={() => {
                     navigate({ to: '/design-system' });
                   }}
-                  icon={<Palette size={14} className="text-purple-300" />}
-                  className="w-full sm:w-auto font-semibold border-purple-500/30 text-purple-200 hover:text-white"
+                  icon={<Palette size={14} className="text-[#9e9b93]" />}
+                  className="w-full sm:w-auto font-medium bg-transparent hover:bg-white/[0.06] border-white/12 text-[#d6d3cb] hover:text-[#f4f1ea]"
                 >
                   Design System
                 </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
+                <button
+                  type="button"
                   onClick={handleOpenAdmin}
-                  icon={<Shield size={14} />}
-                  className="w-full sm:w-auto font-semibold"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#f4f1ea] hover:bg-white text-[#08090c] text-xs font-semibold active:scale-[0.97] transition-[transform,background-color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
-                  Open Admin Dashboard
-                </Button>
+                  <Shield size={13} aria-hidden="true" />
+                  <span>Open Admin Dashboard</span>
+                </button>
               </div>
             </div>
 
-            {adminKpis && <AdminKpiGrid kpis={adminKpis} />}
+            {isAdminUnlocked ? (
+              adminKpis && <AdminKpiGrid kpis={adminKpis} />
+            ) : (
+              <div className="p-4 rounded-2xl bg-[#0e1015] border border-amber-400/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/25 text-amber-300 shrink-0">
+                    <Lock size={16} aria-hidden="true" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-semibold text-[#f4f1ea] block">
+                      Unlock Admin Analytics
+                    </span>
+                    <span className="text-[11px] text-[#9e9b93]">
+                      Verify your admin passphrase or authenticator code to display live KPIs here.
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenAdmin}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 text-xs font-semibold transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  <Lock size={13} aria-hidden="true" />
+                  <span>Unlock Admin Analytics</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
         <Hero onOpenSettings={handleOpenSettings} onDismiss={() => setIsBetaNoticeVisible(false)} />

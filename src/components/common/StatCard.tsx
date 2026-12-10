@@ -22,29 +22,29 @@ export const StatCard: React.FC<StatCardProps> = ({
   className = '',
 }) => {
   const containerClasses: Record<StatCardTheme, string> = {
-    neutral: 'bg-[#151824] border-white/5',
-    purple: 'bg-purple-500/5 border-purple-500/20',
-    emerald: 'bg-emerald-500/5 border-emerald-500/20',
-    amber: 'bg-amber-500/5 border-amber-500/20',
-    blue: 'bg-blue-500/5 border-blue-500/20',
-    rose: 'bg-rose-500/5 border-rose-500/20',
+    neutral: 'bg-[#0e1015] border-white/10',
+    purple: 'bg-[#0e1015] border-white/10',
+    emerald: 'bg-[#0e1015] border-emerald-400/25',
+    amber: 'bg-[#0e1015] border-amber-400/25',
+    blue: 'bg-[#0e1015] border-white/10',
+    rose: 'bg-[#0e1015] border-rose-400/25',
   };
 
   const headerColorClasses: Record<StatCardTheme, string> = {
-    neutral: 'text-gray-400',
-    purple: 'text-purple-400',
+    neutral: 'text-[#9e9b93]',
+    purple: 'text-[#9e9b93]',
     emerald: 'text-emerald-400',
-    amber: 'text-amber-400',
-    blue: 'text-blue-400',
+    amber: 'text-amber-300',
+    blue: 'text-[#9e9b93]',
     rose: 'text-rose-400',
   };
 
   const valueColorClasses: Record<StatCardTheme, string> = {
-    neutral: 'text-white',
-    purple: 'text-purple-300',
+    neutral: 'text-[#f4f1ea]',
+    purple: 'text-[#f4f1ea]',
     emerald: 'text-emerald-300',
-    amber: 'text-amber-300',
-    blue: 'text-blue-300',
+    amber: 'text-amber-200',
+    blue: 'text-[#f4f1ea]',
     rose: 'text-rose-300',
   };
 

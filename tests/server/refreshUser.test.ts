@@ -1,4 +1,5 @@
 const mockFetchAllRows = jest.fn();
+const mockCallRpc = jest.fn();
 
 jest.mock('../../lib/db/supabaseClient', () => ({
   SUPABASE_URL: 'https://example.supabase.co',
@@ -6,18 +7,21 @@ jest.mock('../../lib/db/supabaseClient', () => ({
   isSupabaseConfigured: () => true,
   getSupabaseHeaders: () => ({}),
   fetchAllSupabaseRows: (...args: unknown[]) => mockFetchAllRows(...args),
+  callSupabaseRpc: (...args: unknown[]) => mockCallRpc(...args),
 }));
 
 const {
   ensureUserLoaded,
+  ensureUserMetaItemLoaded,
   refreshUserFromSupabase,
-  ensureCronLoaded,
 } = require('../../lib/db/userRefresh');
+const { loadCronPendingBatch, loadCronAutoSyncUsers } = require('../../lib/db/cronLoader');
 const { initMemoryCache, syncState } = require('../../lib/db/memoryStore');
 
-describe('Targeted Supabase loaders (egress reduction)', () => {
+describe('Targeted Supabase loaders & SQL-filtered cron loaders', () => {
   beforeEach(() => {
     mockFetchAllRows.mockReset();
+    mockCallRpc.mockReset();
     const cache = initMemoryCache();
     cache.usersById = {};
     cache.usersByEmail = {};
@@ -35,7 +39,15 @@ describe('Targeted Supabase loaders (egress reduction)', () => {
       if (path.startsWith('watchlist_custom_lists?')) {
         return [{ id: 'list-1', user_id: uuid, name: 'Sci-Fi', emoji: '🚀' }];
       }
-      return [{ id: 'row-1', user_id: uuid, imdb_id: 'tt0133093', name: 'The Matrix', has_1080p_plus: true }];
+      return [
+        {
+          id: 'row-1',
+          user_id: uuid,
+          imdb_id: 'tt0133093',
+          name: 'The Matrix',
+          has_1080p_plus: true,
+        },
+      ];
     });
 
     const bucket = await ensureUserLoaded(uuid);
@@ -71,24 +83,113 @@ describe('Targeted Supabase loaders (egress reduction)', () => {
     expect(mockFetchAllRows.mock.calls[0][0]).toContain('email=eq.bob%40example.com');
   });
 
-  it('ensureCronLoaded fetches users and ONLY unwatched items (skipping watched rows and custom lists)', async () => {
-    const uuid = '22222222-3333-4444-5555-666666666666';
+  it('ensureUserMetaItemLoaded fetches only 1 user row and 1 imdb_id row without loading custom lists', async () => {
+    const uuid = '33333333-4444-5555-6666-777777777777';
     mockFetchAllRows.mockImplementation(async (path: string) => {
       if (path.startsWith('watchlist_users?')) {
-        return [{ id: uuid, email: 'cron@example.com', min_quality: '1080p' }];
+        return [{ id: uuid, email: 'meta@example.com', min_quality: '1080p' }];
       }
       if (path.startsWith('watchlist_items?')) {
-        return [{ id: 'r1', user_id: uuid, imdb_id: 'tt9999999', name: 'Pending Movie', is_watched: false }];
+        return [
+          {
+            id: 'row-meta-1',
+            user_id: uuid,
+            imdb_id: 'tt1375666',
+            name: 'Inception',
+            has_1080p_plus: true,
+          },
+        ];
       }
       return [];
     });
 
-    const cache = await ensureCronLoaded();
+    const bucket = await ensureUserMetaItemLoaded(uuid, 'tt1375666');
 
+    expect(bucket?.items).toHaveLength(1);
+    expect(bucket?.items[0].id).toBe('tt1375666');
     expect(mockFetchAllRows).toHaveBeenCalledTimes(2);
+    expect(mockFetchAllRows.mock.calls[0][0]).toContain(`id=eq.${uuid}`);
+    expect(mockFetchAllRows.mock.calls[1][0]).toContain(`user_id=eq.${uuid}`);
+    expect(mockFetchAllRows.mock.calls[1][0]).toContain('imdb_id=eq.tt1375666');
+    expect(
+      mockFetchAllRows.mock.calls.some(([p]) => String(p).includes('watchlist_custom_lists'))
+    ).toBe(false);
+  });
+
+  it('loadCronPendingBatch calls get_cron_pending_batch RPC and hydrates user notification settings without full table scans', async () => {
+    const uuid = '22222222-3333-4444-5555-666666666666';
+    mockCallRpc.mockResolvedValueOnce([
+      {
+        user_id: uuid,
+        user_email: 'cron@example.com',
+        min_quality: '4k',
+        min_audio: 'atmos',
+        notifications_enabled: true,
+        telegram_notifications_enabled: true,
+        telegram_chat_id: '123456789',
+        item_row_id: 'row-cron-1',
+        imdb_id: 'tt9999999',
+        name: 'Pending Movie',
+        is_watched: false,
+        has_1080p_plus: true,
+        best_quality: '1080p FHD',
+        custom_lists: ['list-1'],
+      },
+    ]);
+
+    const entries = await loadCronPendingBatch(30);
+
+    expect(mockCallRpc).toHaveBeenCalledWith('get_cron_pending_batch', { p_batch_limit: 30 });
+    expect(mockFetchAllRows).not.toHaveBeenCalled();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].userId).toBe(uuid);
+    expect(entries[0].item.id).toBe('tt9999999');
+    expect(entries[0].item.customLists).toEqual(['list-1']);
+
+    const cache = initMemoryCache();
+    expect(cache.usersById[uuid].settings.minQuality).toBe('4k');
+    expect(cache.usersById[uuid].settings.telegramChatId).toBe('123456789');
+  });
+
+  it('loadCronAutoSyncUsers filters watchlist_users by auto_sync_watched=eq.true and queries items with user_id=in.(...)', async () => {
+    const uuid = '44444444-5555-6666-7777-888888888888';
+    mockFetchAllRows.mockImplementation(async (path: string) => {
+      if (path.startsWith('watchlist_users?')) {
+        return [
+          {
+            id: uuid,
+            email: 'sync@example.com',
+            stremio_auth_key: 'plain_or_legacy_auth_key',
+            auto_sync_watched: true,
+            sync_previously_watched: false,
+          },
+        ];
+      }
+      if (path.startsWith('watchlist_items?')) {
+        return [
+          {
+            id: 'row-sync-1',
+            user_id: uuid,
+            imdb_id: 'tt0133093',
+            name: 'The Matrix',
+            is_watched: false,
+          },
+        ];
+      }
+      return [];
+    });
+
+    const users = await loadCronAutoSyncUsers();
+
+    expect(users).toHaveLength(1);
+    expect(users[0].id).toBe(uuid);
+    expect(users[0].authKey).toBe('plain_or_legacy_auth_key');
+    expect(mockFetchAllRows).toHaveBeenCalledTimes(2);
+    expect(mockFetchAllRows.mock.calls[0][0]).toContain(
+      'auto_sync_watched=eq.true&stremio_auth_key=not.is.null'
+    );
+    expect(mockFetchAllRows.mock.calls[1][0]).toContain(`user_id=in.(${uuid})`);
     expect(mockFetchAllRows.mock.calls[1][0]).toContain('is_watched=eq.false');
-    expect(cache.usersById[uuid].items).toHaveLength(1);
-    expect(cache.usersById[uuid]._loadedFull).toBe(false);
   });
 
   it('refreshUserFromSupabase fetches only the requested user rows and throttles repeats', async () => {
@@ -108,7 +209,15 @@ describe('Targeted Supabase loaders (egress reduction)', () => {
       if (path.startsWith('watchlist_custom_lists')) {
         return [{ id: 'l1', user_id: 'user-1', name: 'Favs', emoji: '⭐' }];
       }
-      return [{ id: 'row1', user_id: 'user-1', imdb_id: 'tt0000001', name: 'Movie', has_1080p_plus: true }];
+      return [
+        {
+          id: 'row1',
+          user_id: 'user-1',
+          imdb_id: 'tt0000001',
+          name: 'Movie',
+          has_1080p_plus: true,
+        },
+      ];
     });
 
     const result = await refreshUserFromSupabase('user-1');

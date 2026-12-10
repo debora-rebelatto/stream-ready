@@ -104,4 +104,68 @@ describe('addonOperationService Unit Tests', () => {
     expect(svg).not.toContain('Good Quality Tracker');
     expect(svg).not.toContain('Empty Watchlist');
   });
+
+  test('inferAddonClientPlatform differentiates Smart TVs, Desktop, Web, and Unknown clients', () => {
+    expect(addonOperationService.inferAddonClientPlatform('Stremio/1.6.4 (AndroidTV)', '')).toBe(
+      'tv'
+    );
+    expect(addonOperationService.inferAddonClientPlatform('Samsung SmartTV Tizen', '')).toBe('tv');
+    expect(addonOperationService.inferAddonClientPlatform('LG webOS Browser', '')).toBe('tv');
+    expect(
+      addonOperationService.inferAddonClientPlatform(
+        'Mozilla/5.0',
+        'https://web.stremio.com'
+      )
+    ).toBe('web');
+    expect(
+      addonOperationService.inferAddonClientPlatform('Stremio/4.4.168 (Windows; Electron)', '')
+    ).toBe('desktop');
+    expect(addonOperationService.inferAddonClientPlatform('CustomProbe/1.0', '')).toBe('unknown');
+  });
+
+  test('getCatalog records throttled addon_catalog_accessed telemetry with platform and tokenVersion', async () => {
+    const userRepo = require('../../server/repositories').userRepository;
+    jest.spyOn(userRepo, 'ensureUserLoaded').mockResolvedValue();
+    jest.spyOn(watchlistRepository, 'getItems').mockReturnValue([{ id: 'tt111', name: 'Film' }]);
+    const analyticsSpy = jest
+      .spyOn(analyticsRepository, 'recordAnalyticsEvent')
+      .mockResolvedValue({} as any);
+
+    await addonOperationService.getCatalog({
+      type: 'movie',
+      id: 'stremio-watchlist-ready.json',
+      extraParam: undefined,
+      authKey: null,
+      userId: 'u_tv_telemetry_1',
+      userData: null,
+      tokenVersion: 'legacy',
+      userAgent: 'Stremio/1.6.4 (AndroidTV)',
+      origin: '',
+    });
+
+    expect(analyticsSpy).toHaveBeenCalledWith(
+      'addon_catalog_accessed',
+      {
+        tokenVersion: 'legacy',
+        clientPlatform: 'tv',
+        catalogId: 'stremio-watchlist-ready',
+      },
+      'u_tv_telemetry_1'
+    );
+
+    // Second call within 6h window for the same user/platform/tokenVersion is throttled
+    analyticsSpy.mockClear();
+    await addonOperationService.getCatalog({
+      type: 'movie',
+      id: 'stremio-watchlist-pending.json',
+      extraParam: undefined,
+      authKey: null,
+      userId: 'u_tv_telemetry_1',
+      userData: null,
+      tokenVersion: 'legacy',
+      userAgent: 'Stremio/1.6.4 (AndroidTV)',
+      origin: '',
+    });
+    expect(analyticsSpy).not.toHaveBeenCalled();
+  });
 });

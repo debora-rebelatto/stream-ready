@@ -1,116 +1,119 @@
 import React from 'react';
-import { XCircle, CheckCircle2, Flame, Popcorn } from 'lucide-react';
+import { X, Check } from 'lucide-react';
+
+const BEFORE_ITEMS = [
+  {
+    title: 'Dozens of unwatchable CAM links',
+    detail:
+      'You hit play on a new cinema title only to discover every source is a shaky phone recording with echoed theater audio.',
+  },
+  {
+    title: 'Manual weekly checking',
+    detail:
+      'Repeatedly searching forums, Reddit, and Stremio catalogs just to ask whether a clean digital copy has finally dropped.',
+  },
+  {
+    title: 'Spoiled movie nights',
+    detail:
+      'Lights dimmed, couch ready, only to abandon the film five minutes in because of washed-out colors and muddy sound.',
+  },
+];
+
+const AFTER_ITEMS = [
+  {
+    spec: 'ANTI-CAM FILTER',
+    title: 'Verified release intelligence',
+    detail:
+      'Strict source filtering isolates HDCAM, Telesync, and TC tags so low-grade recordings never clutter your ready row.',
+  },
+  {
+    spec: '30-MIN CLOUD POLL',
+    title: 'Automated 24/7 monitoring',
+    detail:
+      'Our background engine checks stream providers every 30 minutes with zero battery or bandwidth impact on your devices.',
+  },
+  {
+    spec: 'TV HOME SYNC',
+    title: 'Instant Smart TV promotion',
+    detail:
+      'The moment clean 1080p or 4K UHD arrives, the film appears on your Stremio home screen with a NEW RELEASE stamp.',
+  },
+];
 
 export const QualityComparisonSection: React.FC = () => {
   return (
-    <section className="max-w-5xl mx-auto px-4">
-      <div className="text-center max-w-xl mx-auto mb-10">
-        <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight mb-2">
-          The Quality Dilemma, Solved.
+    <section className="max-w-6xl mx-auto px-4">
+      <div className="max-w-2xl mb-12">
+        <h2 className="text-3xl sm:text-4xl font-semibold text-[#f4f1ea] tracking-[-0.025em] leading-tight mb-3">
+          The quality dilemma,{' '}
+          <span className="font-editorial italic font-normal text-[1.08em]">settled.</span>
         </h2>
-        <p className="text-sm text-gray-400">
-          Compare the frustrating manual search with automated release tracking.
+        <p className="text-sm sm:text-base text-[#9e9b93] leading-relaxed">
+          Stop guessing whether a release is actually watchable. Compare manual searching against
+          automated quality gating.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 items-stretch">
-        <div className="rounded-2xl bg-red-950/15 border border-red-500/20 p-6 sm:p-7 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-red-400 font-bold text-xs uppercase tracking-wider mb-4">
-              <XCircle size={16} />
-              <span>The Usual Stremio Experience</span>
-            </div>
-            <div className="space-y-3.5 text-xs text-gray-300">
-              <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-start gap-3">
-                <XCircle size={16} className="text-red-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-white">45 streams found for new cinema title</p>
-                  <p className="text-gray-400 text-[11px] mt-0.5">
-                    You click play with excitement, only to find every link is a shaky Telesync
-                    recorded on a phone in a cinema.
-                  </p>
-                </div>
-              </div>
-              <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-start gap-3">
-                <XCircle size={16} className="text-red-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-white">Manual weekly checking</p>
-                  <p className="text-gray-400 text-[11px] mt-0.5">
-                    Constantly checking forums, Reddit, or Stremio searches: "Has Dune 2 or
-                    Gladiator dropped in digital yet?"
-                  </p>
-                </div>
-              </div>
-              <div className="p-3.5 rounded-xl bg-black/40 border border-white/5 flex items-start gap-3">
-                <XCircle size={16} className="text-red-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-white">Ruined movie nights</p>
-                  <p className="text-gray-400 text-[11px] mt-0.5">
-                    Couch ready, popcorn in hand, only to suffer terrible audio, washed-out colors,
-                    and people coughing in the theater.
-                  </p>
-                </div>
-              </div>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 border-y border-white/10 divide-y lg:divide-y-0 lg:divide-x divide-white/10">
+        {/* Manual / Before */}
+        <div className="py-8 lg:pr-10">
+          <div className="flex items-center justify-between gap-2 pb-5 border-b border-white/10">
+            <span className="font-mono-tech text-xs font-semibold uppercase tracking-wider text-amber-300/90">
+              Without Tracker
+            </span>
+            <span className="font-mono-tech text-[11px] text-[#7c7870]">MANUAL SEARCH</span>
           </div>
-          <div className="mt-6 pt-4 border-t border-red-500/10 text-[11px] text-red-300/80 font-medium">
-            Frustrating, repetitive, and wastes your leisure time.
-          </div>
+
+          <ul className="divide-y divide-white/[0.07]">
+            {BEFORE_ITEMS.map((item) => (
+              <li key={item.title} className="py-5 flex items-start gap-3.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 w-5 h-5 rounded-full bg-amber-500/10 border border-amber-400/25 flex items-center justify-center text-amber-300 shrink-0"
+                >
+                  <X size={12} />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold text-[#f4f1ea]/90 mb-1">{item.title}</h3>
+                  <p className="text-xs sm:text-sm text-[#9e9b93] leading-relaxed">{item.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <div className="rounded-2xl bg-purple-950/20 border border-purple-500/30 p-6 sm:p-7 flex flex-col justify-between relative shadow-lg">
-          <div className="absolute top-4 right-4 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
-            AUTOMATED
-          </div>
-          <div>
-            <div className="flex items-center gap-2 text-purple-300 font-bold text-xs uppercase tracking-wider mb-4">
-              <CheckCircle2 size={16} className="text-emerald-400" />
-              <span>With Good Quality Tracker</span>
-            </div>
-            <div className="space-y-3.5 text-xs text-gray-300">
-              <div className="p-3.5 rounded-xl bg-black/40 border border-purple-500/20 flex items-start gap-3">
-                <CheckCircle2 size={16} className="text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-white">Anti-CAM Release Intelligence</p>
-                  <p className="text-gray-400 text-[11px] mt-0.5">
-                    Our regex filters isolate Telesync, HDCAM, and TC tags. You will never
-                    accidentally launch a bad recording.
-                  </p>
-                </div>
-              </div>
-              <div className="p-3.5 rounded-xl bg-black/40 border border-purple-500/20 flex items-start gap-3">
-                <CheckCircle2 size={16} className="text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-white">Automated 24/7 Cloud Monitoring</p>
-                  <p className="text-gray-400 text-[11px] mt-0.5">
-                    Our server checks providers every 30 minutes in the background with zero battery
-                    or data consumption on your devices.
-                  </p>
-                </div>
-              </div>
-              <div className="p-3.5 rounded-xl bg-black/40 border border-purple-500/20 flex items-start gap-3">
-                <CheckCircle2 size={16} className="text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-white">Instant Smart TV Home Sync</p>
-                  <p className="text-gray-400 text-[11px] mt-0.5">
-                    As soon as clean 1080p or 4K drops, it appears on your Smart TV home row with
-                    the{' '}
-                    <span className="inline-flex items-center gap-0.5 text-amber-300 font-semibold">
-                      <Flame size={11} className="inline" /> NEW RELEASE
-                    </span>{' '}
-                    badge!
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="mt-6 pt-4 border-t border-purple-500/20 text-[11px] text-emerald-300 font-semibold flex items-center justify-between">
-            <span>Sit back, relax, and enjoy pristine cinema quality.</span>
-            <span className="inline-flex items-center gap-1.5 text-purple-300">
-              <Popcorn size={13} />
-              <span>Popcorn ready</span>
+        {/* Automated / After */}
+        <div className="py-8 lg:pl-10 bg-emerald-950/[0.08] lg:-mx-4 lg:px-10">
+          <div className="flex items-center justify-between gap-2 pb-5 border-b border-emerald-400/20">
+            <span className="font-mono-tech text-xs font-semibold uppercase tracking-wider text-emerald-300">
+              With Good Quality Tracker
+            </span>
+            <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 font-mono-tech text-[10px] font-semibold text-emerald-300">
+              AUTOMATED
             </span>
           </div>
+
+          <ul className="divide-y divide-white/[0.07]">
+            {AFTER_ITEMS.map((item) => (
+              <li key={item.title} className="py-5 flex items-start gap-3.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 w-5 h-5 rounded-full bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-300 shrink-0"
+                >
+                  <Check size={12} />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <h3 className="text-sm font-semibold text-[#f4f1ea]">{item.title}</h3>
+                    <span className="font-mono-tech text-[10px] text-emerald-300/80">
+                      {item.spec}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#a8a49c] leading-relaxed">{item.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </section>

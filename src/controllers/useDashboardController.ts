@@ -39,6 +39,7 @@ export function useDashboardController() {
   const [topMovies, setTopMovies] = useState<TopMovieMetric[]>([]);
   const [isAddingTopMovieId, setIsAddingTopMovieId] = useState<string | null>(null);
   const [adminKpis, setAdminKpis] = useState<KpiMetrics | null>(null);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false);
 
   useEffect(() => {
     let isCancelled = false;
@@ -84,27 +85,6 @@ export function useDashboardController() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!user?.isAdmin) {
-      setAdminKpis(null);
-      return;
-    }
-    let isCancelled = false;
-    adminService
-      .fetchAnalytics('all')
-      .then((data) => {
-        if (!isCancelled && data?.kpis) {
-          setAdminKpis(data.kpis);
-        }
-      })
-      .catch((err) => {
-        console.warn('[useDashboardController] Failed to load admin analytics summary:', err);
-      });
-    return () => {
-      isCancelled = true;
-    };
-  }, [user?.isAdmin]);
-
   const userMovieIdSet = useMemo(() => {
     return new Set((items || []).map((i) => i.id));
   }, [items]);
@@ -127,6 +107,36 @@ export function useDashboardController() {
     }
     return 'dashboard';
   });
+
+  // Check if admin step-up is already unlocked before fetching KPIs; keeps / fast and avoids 403s
+  useEffect(() => {
+    if (!user?.isAdmin) {
+      setAdminKpis(null);
+      setIsAdminUnlocked(false);
+      return;
+    }
+    let isCancelled = false;
+    adminService
+      .getStatus()
+      .then(async (status) => {
+        if (isCancelled) return;
+        setIsAdminUnlocked(Boolean(status.isUnlocked));
+        if (!status.isUnlocked) {
+          setAdminKpis(null);
+          return;
+        }
+        const data = await adminService.fetchAnalytics('all');
+        if (!isCancelled && data?.kpis) {
+          setAdminKpis(data.kpis);
+        }
+      })
+      .catch((err) => {
+        console.warn('[useDashboardController] Failed to check admin analytics status:', err);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [user?.isAdmin, currentView]);
   const [isManageListsOpen, setIsManageListsOpen] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [manageListsTab, setManageListsTab] = useState<'standard' | 'custom'>('standard');
@@ -459,6 +469,7 @@ export function useDashboardController() {
     handleQuickAddTopMovie,
     userMovieIdSet,
     adminKpis,
+    isAdminUnlocked,
     isSetupWizardOpen,
     setupWizardMode,
     handleOpenSetupWizardReview,

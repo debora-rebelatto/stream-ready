@@ -46,13 +46,6 @@ export function useAuthController({
   }, [onSettingsLoaded]);
 
   const checkAuth = useCallback(async () => {
-    const authKey = authService.getAuthKey();
-    if (!authKey) {
-      setUser(null);
-      setIsLoadingAuth(false);
-      return;
-    }
-
     setIsLoadingAuth(true);
     try {
       const res = await authService.getStatus();
@@ -61,13 +54,12 @@ export function useAuthController({
         setUser(res.user);
         await hydrateUserSettings();
       } else if (res.isUnauthorized) {
-        console.warn('[Auth] Session expired or invalid. Clearing session.');
         resetUser();
         authService.clearAuth();
         setUser(null);
         if (onSessionCleared) onSessionCleared();
       } else {
-        console.warn('[Auth] Could not verify session with server. Keeping stored session for retry.');
+        console.warn('[Auth] Could not verify session with server.');
         setUser(null);
       }
     } catch (err) {
@@ -85,10 +77,10 @@ export function useAuthController({
   const loginWithCreds = async (email: string, pass: string) => {
     try {
       const res = await authService.login({ email, password: pass });
-      if (res.success && res.authKey && res.user) {
-        if (authService.getAuthKey() && user?.id !== res.user.id) resetUser();
+      if (res.success && res.user) {
+        if (user && user.id !== res.user.id) resetUser();
+        authService.clearAuth();
         identifyUser(res.user);
-        authService.setAuthKey(res.authKey, res.user.email);
         setUser(res.user);
         await hydrateUserSettings();
         trackEvent('auth_login_success', { method: 'credentials' });
@@ -104,10 +96,10 @@ export function useAuthController({
   const loginWithKey = async (authKey: string) => {
     try {
       const res = await authService.login({ authKey });
-      if (res.success && res.authKey && res.user) {
-        if (authService.getAuthKey() && user?.id !== res.user.id) resetUser();
+      if (res.success && res.user) {
+        if (user && user.id !== res.user.id) resetUser();
+        authService.clearAuth();
         identifyUser(res.user);
-        authService.setAuthKey(res.authKey, res.user.email);
         setUser(res.user);
         await hydrateUserSettings();
         trackEvent('auth_login_success', { method: 'authKey' });

@@ -37,11 +37,11 @@ function createInfoHandler(port) {
     try {
       const host = req.get('host') || `localhost:${port}`;
       const baseUrl = getBaseUrl(req);
-      const { authKey } = await getRequestUser(req);
+      const { userId } = await getRequestUser(req);
       const info = await systemOperationService.getSystemInfo({
         host,
         baseUrl,
-        authKey,
+        userId,
         port,
       });
       res.json(info);
@@ -69,10 +69,16 @@ async function postEventHandler(req, res) {
 
 async function getEventsStatsHandler(req, res) {
   try {
-    const stats = await systemOperationService.getAnalyticsSummary();
+    const { user, isAdminVerified } = await getRequestUser(req);
+    const stats = await systemOperationService.getAnalyticsSummary({
+      user,
+      isAdminVerified,
+      adminSecretHeader: req.headers?.['x-admin-secret'],
+      totpHeader: req.headers?.['x-admin-totp'],
+    });
     return res.json({ success: true, stats });
   } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(err.statusCode || 500).json({ success: false, error: err.message });
   }
 }
 
