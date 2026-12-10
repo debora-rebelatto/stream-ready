@@ -17,6 +17,10 @@ export interface ServiceAdoptionMetrics {
     manifestCopiedCount: number;
     installClickedCount: number;
     qrScannedCount: number;
+    activeAddonUsers30d?: number;
+    tvUsers30d?: number;
+    migratedTokenUsers30d?: number;
+    legacyTokenUsers30d?: number;
   };
   watchedSync: {
     trackWatchlistUsers: number;

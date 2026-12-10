@@ -20,15 +20,15 @@ describe('Logout Regression Test (ReferenceError resetUser fix)', () => {
   });
 
   test('authService.clearAuth and logout execute cleanly during sign out', async () => {
-    authService.setAuthKey('test_key', 'user@example.com');
-    expect(authService.getAuthKey()).toBe('test_key');
+    localStorage.setItem('stremioAuthKey', 'legacy_key');
+    localStorage.setItem('stremioEmail', 'user@example.com');
 
     const clearAuthSpy = jest.spyOn(authService, 'clearAuth');
     const logoutSpy = jest.spyOn(authService, 'logout').mockResolvedValue();
 
-    // Execute the exact logout sequence from AppContext
+    // Execute the exact logout sequence from AuthStore
     authService.clearAuth();
-    expect(authService.getAuthKey()).toBeNull();
+    expect(localStorage.getItem('stremioAuthKey')).toBeNull();
     expect(clearAuthSpy).toHaveBeenCalled();
 
     trackEvent('auth_logout', {});

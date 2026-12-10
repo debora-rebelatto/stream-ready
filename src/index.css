@@ -4,11 +4,37 @@
   html,
   body {
     overflow-x: clip;
+    caret-color: var(--primary);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role='button'] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   :root {
     color-scheme: dark;
     accent-color: #7b42f6;
+
+    /* Motion Curves (Strong custom easings) */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
     /* Surface & Background Tokens */
     --bg-main: #0c0d14;
@@ -63,7 +89,21 @@
     --radius-lg: 0.75rem;
     --radius-xl: 1rem;
     --radius-2xl: 1.25rem;
+
+    /* Cinema Editorial Surfaces */
+    --cinema-obsidian: #08090c;
+    --cinema-surface: #101218;
+    --cinema-ivory: #f4f1ea;
+    --cinema-muted: #9e9b93;
   }
+}
+
+.font-editorial {
+  font-family: 'Instrument Serif', Georgia, serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 @keyframes gentle-pulse {
@@ -82,14 +122,50 @@
   animation: gentle-pulse 3s infinite;
 }
 
-/* Native modal scroll containment (prevent page scroll under modal) */
+/* Native modal scroll containment & subtle entrance (never scale(0)) */
 dialog:modal {
   overscroll-behavior: contain;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+  transform: scale(1);
+  opacity: 1;
+}
+
+@starting-style {
+  dialog:modal {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* Themed dark scrollbars for modals and dense containers */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(123, 66, 246, 0.55);
 }
 
 /* Defer off-screen movie card layout/paint in large watchlists */
@@ -101,6 +177,10 @@ dialog::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .pulse-btn {
     animation: none;
+  }
+
+  dialog:modal {
+    transition: none;
   }
 }
 

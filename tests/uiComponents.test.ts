@@ -304,5 +304,12 @@ describe('UI Reusable Components (Button & Badge)', () => {
       expect(html).toContain('hidden sm:line-clamp-2');
       expect(html).not.toContain('hidden sm:block');
     });
+
+    test('hides Add to Watchlist button when user is not signed in or hideAddToWatchlist is set', () => {
+      const html = renderToString(
+        React.createElement(RecommendedBanner, { hideAddToWatchlist: true })
+      );
+      expect(html).not.toContain('Add to Watchlist');
+    });
   });
 });

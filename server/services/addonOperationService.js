@@ -103,7 +103,66 @@ async function getAddonManifest({ baseUrl, userId }) {
   return getManifest(baseUrl, userId);
 }
 
-async function getCatalog({ type, id, extraParam, authKey, userId, userData }) {
+// In-memory throttle for addon_catalog_accessed telemetry (max once every 6h per user/platform/tokenVersion)
+const recentAddonAccessLogs = new Map();
+const ADDON_ACCESS_THROTTLE_MS = 6 * 60 * 60 * 1000;
+
+function inferAddonClientPlatform(userAgent = '', origin = '') {
+  const ua = String(userAgent || '').toLowerCase();
+  const orig = String(origin || '').toLowerCase();
+  if (orig.includes('stremio.com')) return 'web';
+  if (
+    /smarttv|tizen|webos|android\s?tv|googletv|bravia|fire\s?tv|aft[a-z0-9]|shield|chromecast|mitv|kodi|exoplayer|stremio-tv|stremio\/.*android|dalvik/.test(
+      ua
+    )
+  ) {
+    return 'tv';
+  }
+  if (/electron|stremio.*(win|mac|linux|darwin)/.test(ua)) return 'desktop';
+  if (/mozilla|chrome|safari|firefox|edg/.test(ua)) return 'web';
+  return 'unknown';
+}
+
+function recordAddonCatalogUsage({ userId, catalogId, tokenVersion, userAgent, origin }) {
+  if (!userId || !analyticsRepository?.recordAnalyticsEvent) return;
+  const platform = inferAddonClientPlatform(userAgent, origin);
+  const version = tokenVersion === 'legacy' ? 'legacy' : 'st1';
+  const key = `${userId}:${version}:${platform}`;
+  const now = Date.now();
+  const last = recentAddonAccessLogs.get(key) || 0;
+  if (now - last < ADDON_ACCESS_THROTTLE_MS) return;
+
+  if (recentAddonAccessLogs.size > 3000) {
+    for (const [k, ts] of recentAddonAccessLogs.entries()) {
+      if (now - ts >= ADDON_ACCESS_THROTTLE_MS) recentAddonAccessLogs.delete(k);
+    }
+  }
+
+  recentAddonAccessLogs.set(key, now);
+  analyticsRepository
+    .recordAnalyticsEvent(
+      'addon_catalog_accessed',
+      {
+        tokenVersion: version,
+        clientPlatform: platform,
+        catalogId: String(catalogId || ''),
+      },
+      userId
+    )
+    .catch(() => {});
+}
+
+async function getCatalog({
+  type,
+  id,
+  extraParam,
+  authKey,
+  userId,
+  userData,
+  tokenVersion,
+  userAgent,
+  origin,
+}) {
   const cleanId = String(id || '').replace(/\.json$/, '');
   const extra = parseCatalogExtra(extraParam);
 
@@ -112,6 +171,13 @@ async function getCatalog({ type, id, extraParam, authKey, userId, userData }) {
   }
 
   await userRepository.ensureUserLoaded(userId);
+  recordAddonCatalogUsage({
+    userId,
+    catalogId: cleanId,
+    tokenVersion,
+    userAgent,
+    origin,
+  });
 
   triggerUserOnDemandSync(authKey, userId);
   await hydrateUserWatchlistIfEmpty({ userId, userData, authKey });
@@ -239,6 +305,7 @@ async function generateQrPosterSvg({ baseUrl, context = 'stremio_tv', customUrl 
 
 const addonOperationService = {
   parseCatalogExtra,
+  inferAddonClientPlatform,
   hydrateUserWatchlistIfEmpty,
   getAddonManifest,
   getCatalog,

@@ -41,7 +41,7 @@ export const DashboardFilterToolbar: React.FC<DashboardFilterToolbarProps> = ({
         ref={listTopRef}
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4"
       >
-        <div className="flex items-center gap-1 bg-[#151824] p-1 rounded-xl border border-white/5 overflow-x-auto">
+        <div className="flex items-center gap-1 bg-[#0e1015] p-1 rounded-xl border border-white/10 overflow-x-auto tabular-nums">
           <Button
             variant="tab"
             tabTheme="blue"
@@ -103,7 +103,7 @@ export const DashboardFilterToolbar: React.FC<DashboardFilterToolbarProps> = ({
         </div>
       </div>
 
-      <div className="bg-[#151824] border border-white/5 rounded-2xl p-3 sm:p-4 mb-6 shadow-sm">
+      <div className="bg-[#0e1015] border border-white/10 rounded-2xl p-3 sm:p-4 mb-6">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
           <Input
             type="text"
@@ -111,9 +111,9 @@ export const DashboardFilterToolbar: React.FC<DashboardFilterToolbarProps> = ({
             onChange={(e) => onFilterChange('searchQuery', e.target.value)}
             onClear={() => onFilterChange('searchQuery', '')}
             leftIcon={<Search size={14} />}
-            placeholder="Filter by title or year..."
+            placeholder="Filter by title or year…"
             containerClassName="flex-1 min-w-0"
-            className="text-xs"
+            className="text-xs bg-[#08090c]"
           />
 
           <div className="flex items-center gap-2 flex-wrap lg:flex-nowrap shrink-0">
@@ -203,9 +203,9 @@ export const DashboardFilterToolbar: React.FC<DashboardFilterToolbarProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-gray-400 pt-2.5 mt-2.5 border-t border-white/5">
+        <div className="flex items-center justify-between text-[11px] text-[#9e9b93] pt-2.5 mt-2.5 border-t border-white/[0.06] tabular-nums">
           <span>
-            Showing <strong className="text-white">{totalCount}</strong>{' '}
+            Showing <strong className="text-[#f4f1ea]">{totalCount}</strong>{' '}
             {totalCount === 1 ? 'title' : 'titles'}
             {hasActiveFilters && ' (filtered)'}
           </span>

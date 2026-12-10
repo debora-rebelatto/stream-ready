@@ -1,4 +1,4 @@
-import { api, getAuthKey, setAuthKey, clearAuth, getAuthHeaders } from '../../src/lib/api';
+import { api, clearAuth, getAuthHeaders } from '../../src/lib/api';
 
 describe('API Client (src/lib/api.ts)', () => {
   const originalFetch = global.fetch;
@@ -12,16 +12,15 @@ describe('API Client (src/lib/api.ts)', () => {
     global.fetch = originalFetch;
   });
 
-  describe('Headers e autenticação', () => {
-    test('getAuthHeaders deve incluir x-stremio-auth quando houver authKey', () => {
-      setAuthKey('token_123');
-      const headers = getAuthHeaders() as Record<string, string>;
-      expect(headers['Content-Type']).toBe('application/json');
-      expect(headers['x-stremio-auth']).toBe('token_123');
-    });
-
-    test('getAuthHeaders não deve incluir x-stremio-auth se deslogado', () => {
+  describe('Headers e autenticação por cookie HttpOnly', () => {
+    test('getAuthHeaders não inclui x-stremio-auth e clearAuth limpa armazenamento legado', () => {
+      localStorage.setItem('stremioAuthKey', 'legacy_key');
+      localStorage.setItem('stremioEmail', 'legacy@mail.com');
       clearAuth();
+
+      expect(localStorage.getItem('stremioAuthKey')).toBeNull();
+      expect(localStorage.getItem('stremioEmail')).toBeNull();
+
       const headers = getAuthHeaders() as Record<string, string>;
       expect(headers['Content-Type']).toBe('application/json');
       expect(headers['x-stremio-auth']).toBeUndefined();
@@ -29,14 +28,21 @@ describe('API Client (src/lib/api.ts)', () => {
   });
 
   describe('getAuthStatus', () => {
-    test('deve retornar não logado se não houver authKey no localStorage', async () => {
-      clearAuth();
+    test('deve retornar não logado quando /api/auth/me responder 401 sem sessão ativa', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        status: 401,
+        ok: false,
+      });
+
       const status = await api.getAuthStatus();
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/auth/me',
+        expect.objectContaining({ credentials: 'include' })
+      );
       expect(status).toEqual({ loggedIn: false, isUnauthorized: true });
     });
 
     test('deve retornar não logado se a API responder 401', async () => {
-      setAuthKey('token_invalido');
       global.fetch = jest.fn().mockResolvedValue({
         status: 401,
         ok: false,
@@ -47,7 +53,6 @@ describe('API Client (src/lib/api.ts)', () => {
     });
 
     test('deve retornar não logado se a API responder erro 500', async () => {
-      setAuthKey('token_valido');
       global.fetch = jest.fn().mockResolvedValue({
         status: 500,
         ok: false,
@@ -58,7 +63,6 @@ describe('API Client (src/lib/api.ts)', () => {
     });
 
     test('deve retornar dados do usuário quando autenticado com sucesso', async () => {
-      setAuthKey('token_valido');
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         status: 200,
@@ -74,7 +78,6 @@ describe('API Client (src/lib/api.ts)', () => {
     });
 
     test('deve capturar falha de rede e retornar não logado', async () => {
-      setAuthKey('token_valido');
       const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
       global.fetch = jest.fn().mockRejectedValue(new Error('Falha de rede'));
 
@@ -85,8 +88,8 @@ describe('API Client (src/lib/api.ts)', () => {
   });
 
   describe('login e logout', () => {
-    test('login deve enviar credenciais via POST para /api/auth/login', async () => {
-      const mockResult = { success: true, authKey: 'k123', user: { id: 'u1', email: 'a@b.com' } };
+    test('login deve enviar credenciais via POST para /api/auth/login sem armazenar segredos em localStorage', async () => {
+      const mockResult = { success: true, user: { id: 'u1', email: 'a@b.com' } };
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         json: async () => mockResult,
@@ -97,23 +100,26 @@ describe('API Client (src/lib/api.ts)', () => {
         '/api/auth/login',
         expect.objectContaining({
           method: 'POST',
+          credentials: 'include',
           body: JSON.stringify({ email: 'a@b.com', password: '123' }),
         })
       );
+      expect(localStorage.getItem('stremioAuthKey')).toBeNull();
       expect(res).toEqual(mockResult);
     });
 
     test('logout deve chamar endpoint e limpar dados locais mesmo se houver erro', async () => {
-      setAuthKey('key_logout', 'email@test.com');
+      localStorage.setItem('stremioAuthKey', 'legacy_key');
+      localStorage.setItem('stremioEmail', 'email@test.com');
       global.fetch = jest.fn().mockRejectedValue(new Error('Network fail on logout'));
 
       await api.logout();
-      expect(getAuthKey()).toBeNull();
+      expect(localStorage.getItem('stremioAuthKey')).toBeNull();
       expect(localStorage.getItem('stremioEmail')).toBeNull();
     });
 
     test('login deve tentar novamente uma vez quando receber 502 transitório com corpo vazio', async () => {
-      const mockResult = { success: true, authKey: 'k_retry', user: { id: 'u1', email: 'a@b.com' } };
+      const mockResult = { success: true, user: { id: 'u1', email: 'a@b.com' } };
       global.fetch = jest
         .fn()
         .mockResolvedValueOnce({
@@ -147,9 +153,6 @@ describe('API Client (src/lib/api.ts)', () => {
   });
 
   describe('endpoints de watchlist, itens e filmes', () => {
-    beforeEach(() => {
-      setAuthKey('test_key');
-    });
 
     test('installToAccount deve chamar /api/auth/install-account', async () => {
       global.fetch = jest.fn().mockResolvedValue({
@@ -181,7 +184,10 @@ describe('API Client (src/lib/api.ts)', () => {
         json: async () => [{ id: 'tt1' }],
       });
       const res = await api.searchMovies('Matrix');
-      expect(global.fetch).toHaveBeenCalledWith('/api/search?q=Matrix');
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/search?q=Matrix',
+        expect.objectContaining({ credentials: 'include' })
+      );
       expect(res).toEqual([{ id: 'tt1' }]);
     });
 
@@ -346,8 +352,7 @@ describe('API Client (src/lib/api.ts)', () => {
       expect(failRes.error).toBeDefined();
     });
 
-    test('deleteAccount calls DELETE /api/auth/account with auth headers', async () => {
-      setAuthKey('token_to_delete');
+    test('deleteAccount calls DELETE /api/auth/account with credentials: include', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         json: async () => ({ success: true, message: 'Account deleted' }),
@@ -358,11 +363,11 @@ describe('API Client (src/lib/api.ts)', () => {
         '/api/auth/account',
         expect.objectContaining({
           method: 'DELETE',
-          headers: expect.objectContaining({
-            'x-stremio-auth': 'token_to_delete',
-          }),
+          credentials: 'include',
         })
       );
+      const callHeaders = (global.fetch as jest.Mock).mock.calls[0][1].headers;
+      expect(callHeaders['x-stremio-auth']).toBeUndefined();
       expect(res.success).toBe(true);
     });
   });

@@ -53,16 +53,16 @@ export const Select: React.FC<SelectProps> = ({
         aria-invalid={Boolean(error)}
         className={`bg-[#1e2235] border ${
           error
-            ? 'border-rose-500/60 focus:border-rose-500'
-            : 'border-white/10 hover:border-white/20 focus:border-purple-500/60'
-        } text-gray-200 focus:outline-none cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+            ? 'border-rose-500/60 focus:border-rose-500 focus-visible:ring-2 focus-visible:ring-rose-500/30'
+            : 'border-white/10 hover:border-white/20 focus:border-purple-500/60 focus-visible:ring-2 focus-visible:ring-purple-500/30'
+        } text-gray-200 focus:outline-none cursor-pointer transition-[border-color,box-shadow] duration-150 disabled:opacity-50 disabled:cursor-not-allowed ${
           sizeClasses[size]
         } ${className}`.trim()}
         {...props}
       >
         {options
           ? options.map((opt) => (
-              <option key={String(opt.value)} value={opt.value}>
+              <option key={String(opt.value)} value={opt.value} className="bg-[#1e2235] text-gray-200">
                 {opt.label}
               </option>
             ))

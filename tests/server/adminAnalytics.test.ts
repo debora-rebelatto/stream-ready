@@ -1,5 +1,8 @@
+const crypto = require('crypto');
 const { adminRepository } = require('../../server/repositories/adminRepository');
 const { registerAdminRoutes } = require('../../server/controllers/adminController');
+const { createSessionToken, createAdminSessionToken } = require('../../lib/session');
+const { clearAllRateLimits } = require('../../server/utils/rateLimiter');
 const {
   calculatePercentage,
   calculateActiveUsers,
@@ -8,36 +11,86 @@ const {
   calculateUserPreferenceMetrics,
   calculateWatchlistItemMetrics,
   calculateEventFunnelMetrics,
+  calculateAddonUsageMetrics,
   formatPollMetrics,
   formatRecentEvents,
 } = require('../../lib/adminAnalytics');
 const db = require('../../lib/db');
 
+function generateTestTotp(base32Secret, nowMs = Date.now()) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const cleaned = base32Secret.toUpperCase().replace(/[\s=-]+/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes = [];
+  for (const ch of cleaned) {
+    value = (value << 5) | alphabet.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  const counter = Math.floor(nowMs / 1000 / 30);
+  const counterBuf = Buffer.alloc(8);
+  counterBuf.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
+  counterBuf.writeUInt32BE(counter >>> 0, 4);
+  const hmac = crypto.createHmac('sha1', Buffer.from(bytes)).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const code =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(code % 1000000).padStart(6, '0');
+}
+
 describe('Admin Analytics & Access Control', () => {
   jest.setTimeout(15000);
   let routeHandler;
+  let statusHandler;
+  let verifyHandler;
+  let lockHandler;
+  const savedEnv = { ...process.env };
 
   beforeEach(() => {
+    clearAllRateLimits();
     const app = {
       get: jest.fn((path, handler) => {
-        if (path === '/api/admin/analytics') {
-          routeHandler = handler;
-        }
+        if (path === '/api/admin/analytics') routeHandler = handler;
+        if (path === '/api/admin/status') statusHandler = handler;
+      }),
+      post: jest.fn((path, handler) => {
+        if (path === '/api/admin/verify') verifyHandler = handler;
+        if (path === '/api/admin/lock') lockHandler = handler;
       }),
     };
     registerAdminRoutes(app);
   });
 
-  const createMockReq = (headers = {}, query = {}) => ({
+  afterEach(() => {
+    clearAllRateLimits();
+    process.env = { ...savedEnv };
+  });
+
+  const createMockReq = (headers = {}, query = {}, body = {}) => ({
     headers,
     query,
+    body,
+    ip: '127.0.0.1',
     get: (h) => headers[h.toLowerCase()],
   });
 
   const createMockRes = () => {
+    const resHeaders = {};
     const res = {
       statusCode: 200,
       body: null,
+      headers: resHeaders,
+      getHeader: (name) => resHeaders[name.toLowerCase()],
+      setHeader: (name, val) => {
+        resHeaders[name.toLowerCase()] = val;
+      },
       status: jest.fn().mockImplementation((code) => {
         res.statusCode = code;
         return res;
@@ -149,9 +202,84 @@ describe('Admin Analytics & Access Control', () => {
 
       spy.mockRestore();
     });
+
+    it('uses getAdminAnalyticsSnapshot SQL RPC when Supabase is configured without calling ensureLoaded', async () => {
+      const configuredSpy = jest.spyOn(db, 'isSupabaseConfigured').mockReturnValue(true);
+      const ensureSpy = jest.spyOn(db, 'ensureLoaded');
+      const rpcSpy = jest.spyOn(db, 'getAdminAnalyticsSnapshot').mockResolvedValueOnce({
+        kpis: {
+          totalUsers: 512,
+          activeUsers24h: 20,
+          activeUsers7d: 80,
+          activeUsers30d: 210,
+          totalWatchlistItems: 4000,
+          totalTrackedItems: 6550,
+          readyWatchlistItems: 2500,
+          waitingWatchlistItems: 1500,
+          watchedWatchlistItems: 2550,
+          avgMoviesPerUser: 7.8,
+          totalCustomLists: 300,
+        },
+        serviceAdoption: {
+          addon: { manifestCopiedCount: 10, installClickedCount: 25, qrScannedCount: 5 },
+          watchedSync: {
+            trackWatchlistUsers: 450,
+            trackWatchlistPercent: 88,
+            autoSyncUsers: 120,
+            autoSyncPercent: 23,
+            syncPreviouslyWatchedUsers: 50,
+            syncPreviouslyWatchedPercent: 10,
+          },
+          quality: {
+            quality1080pUsers: 400,
+            quality4kUsers: 112,
+            quality1080pPercent: 78,
+            quality4kPercent: 22,
+          },
+          customLists: { usersWithCustomLists: 150, curatedListAddedEvents: 40 },
+          notifications: {
+            enabledUsers: 100,
+            enabledPercent: 20,
+            emailUsers: 60,
+            telegramUsers: 30,
+            discordUsers: 10,
+            sentTotal: 200,
+            sentEmail: 120,
+            sentTelegram: 60,
+            sentDiscord: 20,
+            clickedTotal: 50,
+            clickedEmail: 30,
+            clickedTelegram: 15,
+            clickedDiscord: 5,
+          },
+        },
+        topMovies: [],
+        pollResults: {
+          totalVotes: 2,
+          breakdown: { tv_shows: 2 },
+          customFeedback: [],
+        },
+        eventsBreakdown: [],
+        recentEvents: [],
+        dailySignups: [],
+        dailyMoviesAdded: [],
+        generatedAt: '2026-12-10T00:00:00Z',
+      });
+
+      try {
+        const analytics = await adminRepository.getAdminAnalytics('30d');
+        expect(ensureSpy).not.toHaveBeenCalled();
+        expect(rpcSpy).toHaveBeenCalledWith('30d');
+        expect(analytics.kpis.totalUsers).toBe(512);
+      } finally {
+        configuredSpy.mockRestore();
+        ensureSpy.mockRestore();
+        rpcSpy.mockRestore();
+      }
+    });
   });
 
-  describe('GET /api/admin/analytics - Route Handler', () => {
+  describe('GET /api/admin/* - Step-Up Security & Route Handlers', () => {
     it('returns 403 Forbidden when request has no admin credentials', async () => {
       const req = createMockReq();
       const res = createMockRes();
@@ -163,43 +291,136 @@ describe('Admin Analytics & Access Control', () => {
       expect(res.body.error).toMatch(/Forbidden/i);
     });
 
-    it('allows access when valid x-admin-secret header is provided', async () => {
+    it('fails closed (403) when x-admin-secret header is provided without an isAdmin user session', async () => {
       process.env.ADMIN_SECRET_KEY = 'super-secret-admin-pass';
-      try {
-        const req = createMockReq({ 'x-admin-secret': 'super-secret-admin-pass' });
-        const res = createMockRes();
-
-        await routeHandler(req, res);
-
-        expect(res.body.success).toBe(true);
-        expect(res.body.analytics).toBeDefined();
-      } finally {
-        delete process.env.ADMIN_SECRET_KEY;
-      }
-    });
-
-    it('allows access when authenticated user has isAdmin: true', async () => {
-      const adminAuthKey = 'test_admin_authkey_xyz';
-      const user = await db.resolveUser(adminAuthKey, () => ({ email: 'admin_test@example.com' }));
-      const bucket = db.findUserBucket(user.id);
-      bucket.isAdmin = true;
-
-      const req = createMockReq({ 'x-stremio-auth': adminAuthKey });
+      const req = createMockReq({ 'x-admin-secret': 'super-secret-admin-pass' });
       const res = createMockRes();
 
       await routeHandler(req, res);
 
-      expect(res.body.success).toBe(true);
-      expect(res.body.analytics.kpis).toBeDefined();
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.body.success).toBe(false);
     });
 
-    it('rejects access when authenticated user has isAdmin: false', async () => {
+    it('fails closed (403) for isAdmin user when neither ADMIN_SECRET_KEY nor ADMIN_TOTP_SECRET is configured', async () => {
+      delete process.env.ADMIN_SECRET_KEY;
+      delete process.env.ADMIN_TOTP_SECRET;
+      const adminAuthKey = 'test_admin_failclosed_key';
+      const user = await db.resolveUser(adminAuthKey, () => ({ email: 'admin_failclosed@example.com' }));
+      const bucket = db.findUserBucket(user.id);
+      bucket.isAdmin = true;
+
+      const adminCookie = createAdminSessionToken(user.id);
+      const sessionCookie = createSessionToken(user.id);
+      const req = createMockReq({ cookie: `sw_session=${sessionCookie}; sw_admin=${adminCookie}` });
+      const res = createMockRes();
+
+      await routeHandler(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.body.error).toMatch(/ADMIN_SECRET_KEY/i);
+    });
+
+    it('requires step-up verification before returning analytics and unlocks via dual passphrase + TOTP', async () => {
+      process.env.ADMIN_SECRET_KEY = 'super-secret-admin-pass';
+      process.env.ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
+
+      const adminAuthKey = 'test_admin_authkey_xyz';
+      const user = await db.resolveUser(adminAuthKey, () => ({ email: 'admin_test@example.com' }));
+      const bucket = db.findUserBucket(user.id);
+      bucket.isAdmin = true;
+      const sessionCookie = createSessionToken(user.id);
+
+      // 1. Check /api/admin/status initially locked
+      const statusReq = createMockReq({ cookie: `sw_session=${sessionCookie}` });
+      const statusRes = createMockRes();
+      await statusHandler(statusReq, statusRes);
+      expect(statusRes.body).toEqual({
+        success: true,
+        isAdmin: true,
+        isUnlocked: false,
+        requiresPassphrase: true,
+        requiresTotp: true,
+        configured: true,
+      });
+
+      // 2. GET /api/admin/analytics without step-up returns 403 ADMIN_STEP_UP_REQUIRED
+      const blockedReq = createMockReq({ cookie: `sw_session=${sessionCookie}` });
+      const blockedRes = createMockRes();
+      await routeHandler(blockedReq, blockedRes);
+      expect(blockedRes.status).toHaveBeenCalledWith(403);
+      expect(blockedRes.body.code).toBe('ADMIN_STEP_UP_REQUIRED');
+
+      // 3. POST /api/admin/verify with passphrase + valid TOTP issues sw_admin HttpOnly cookie
+      const totpCode = generateTestTotp('JBSWY3DPEHPK3PXP');
+      const verifyReq = createMockReq(
+        { cookie: `sw_session=${sessionCookie}` },
+        {},
+        { secret: 'super-secret-admin-pass', totpCode }
+      );
+      const verifyRes = createMockRes();
+      await verifyHandler(verifyReq, verifyRes);
+      expect(verifyRes.body).toEqual({ success: true, isUnlocked: true });
+      const setCookies = verifyRes.getHeader('set-cookie') || [];
+      const adminSetCookie = setCookies.find((c) => c.startsWith('sw_admin='));
+      expect(adminSetCookie).toContain('HttpOnly');
+      const swAdminToken = adminSetCookie.split(';')[0].split('=')[1];
+
+      // 4. Unlocked cookie grants access to GET /api/admin/analytics
+      const unlockedReq = createMockReq({
+        cookie: `sw_session=${sessionCookie}; sw_admin=${swAdminToken}`,
+      });
+      const unlockedRes = createMockRes();
+      await routeHandler(unlockedReq, unlockedRes);
+      expect(unlockedRes.body.success).toBe(true);
+      expect(unlockedRes.body.analytics.kpis).toBeDefined();
+
+      // 5. POST /api/admin/lock clears sw_admin cookie
+      const lockRes = createMockRes();
+      await lockHandler(unlockedReq, lockRes);
+      expect(lockRes.body).toEqual({ success: true, isUnlocked: false });
+      const clearedCookie = (lockRes.getHeader('set-cookie') || []).find((c) =>
+        c.startsWith('sw_admin=')
+      );
+      expect(clearedCookie).toContain('Max-Age=0');
+    });
+
+    it('rate-limits /api/admin/verify after 5 failed attempts', async () => {
+      process.env.ADMIN_SECRET_KEY = 'super-secret-admin-pass';
+      const user = await db.resolveUser('test_admin_rl_key', () => ({ email: 'admin_rl@example.com' }));
+      db.findUserBucket(user.id).isAdmin = true;
+      const sessionCookie = createSessionToken(user.id);
+
+      for (let i = 0; i < 5; i++) {
+        const res = createMockRes();
+        await verifyHandler(
+          createMockReq({ cookie: `sw_session=${sessionCookie}` }, {}, { secret: 'wrong-pass' }),
+          res
+        );
+        expect(res.statusCode).toBe(403);
+      }
+
+      const rateLimitedRes = createMockRes();
+      await verifyHandler(
+        createMockReq({ cookie: `sw_session=${sessionCookie}` }, {}, { secret: 'super-secret-admin-pass' }),
+        rateLimitedRes
+      );
+      expect(rateLimitedRes.statusCode).toBe(429);
+      expect(rateLimitedRes.getHeader('retry-after')).toBeDefined();
+    });
+
+    it('rejects access when authenticated user has isAdmin: false even with valid secret', async () => {
+      process.env.ADMIN_SECRET_KEY = 'super-secret-admin-pass';
       const standardAuthKey = 'test_standard_authkey_abc';
       const user = await db.resolveUser(standardAuthKey, () => ({ email: 'standard_test@example.com' }));
       const bucket = db.findUserBucket(user.id);
       bucket.isAdmin = false;
+      const sessionCookie = createSessionToken(user.id);
 
-      const req = createMockReq({ 'x-stremio-auth': standardAuthKey });
+      const req = createMockReq({
+        cookie: `sw_session=${sessionCookie}`,
+        'x-admin-secret': 'super-secret-admin-pass',
+      });
       const res = createMockRes();
 
       await routeHandler(req, res);
@@ -370,6 +591,53 @@ describe('Admin Analytics & Access Control', () => {
 
       const landingBreakdown = funnel.eventsBreakdown.find((b) => b.eventName === 'qr_landing_viewed');
       expect(landingBreakdown?.count).toBe(1);
+    });
+
+    it('calculateAddonUsageMetrics aggregates 30d active addon users, Smart TV count, and legacy->st1 migration', () => {
+      const now = Date.UTC(2026, 11, 10, 12, 0, 0);
+      const rawEvents = [
+        // TV user still on legacy z_ token
+        {
+          event_name: 'addon_catalog_accessed',
+          user_id: 'u_tv_legacy',
+          created_at: new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString(),
+          metadata: { tokenVersion: 'legacy', clientPlatform: 'tv' },
+        },
+        // TV user who started on legacy and then synced to st1 (counted only in migrated)
+        {
+          event_name: 'addon_catalog_accessed',
+          user_id: 'u_tv_migrated',
+          created_at: new Date(now - 5 * 24 * 60 * 60 * 1000).toISOString(),
+          metadata: { tokenVersion: 'legacy', clientPlatform: 'tv' },
+        },
+        {
+          event_name: 'addon_catalog_accessed',
+          user_id: 'u_tv_migrated',
+          created_at: new Date(now - 1 * 60 * 60 * 1000).toISOString(),
+          metadata: { tokenVersion: 'st1', clientPlatform: 'tv' },
+        },
+        // Desktop user on st1
+        {
+          event_name: 'addon_catalog_accessed',
+          user_id: 'u_desktop',
+          created_at: new Date(now - 10 * 24 * 60 * 60 * 1000).toISOString(),
+          metadata: { tokenVersion: 'st1', clientPlatform: 'desktop' },
+        },
+        // Stale event (> 30d old) must be ignored
+        {
+          event_name: 'addon_catalog_accessed',
+          user_id: 'u_stale',
+          created_at: new Date(now - 40 * 24 * 60 * 60 * 1000).toISOString(),
+          metadata: { tokenVersion: 'legacy', clientPlatform: 'tv' },
+        },
+      ];
+
+      expect(calculateAddonUsageMetrics(rawEvents, now)).toEqual({
+        activeAddonUsers30d: 3,
+        tvUsers30d: 2,
+        migratedTokenUsers30d: 2,
+        legacyTokenUsers30d: 1,
+      });
     });
   });
 });

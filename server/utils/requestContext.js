@@ -2,13 +2,37 @@ const db = require('../../lib/db');
 const { checkMovieQuality } = require('../../lib/qualityChecker');
 const { getManifest } = require('../../lib/stremioAddon');
 const { getUserInfo, saveAccountWatchlist } = require('../../lib/stremioAuth');
-const { decodeUserData } = require('../../lib/userData');
+const {
+  verifyAddonToken,
+  isLegacyAddonTokenAllowed,
+  decodeUserData,
+} = require('../../lib/userData');
+const {
+  SESSION_COOKIE_NAME,
+  ADMIN_COOKIE_NAME,
+  parseCookies,
+  verifySessionToken,
+  verifyAdminSessionToken,
+} = require('../../lib/session');
 const { buildQualityPatch } = require('./qualityPatch');
 const { notificationOperationService } = require('../services/notificationOperationService');
 
 const PORT = process.env.PORT || 7000;
 const userSyncThrottle = new Map();
 let backgroundCheckRunning = false;
+
+function emptyRequestUser() {
+  return {
+    authKey: null,
+    userId: null,
+    userEmail: null,
+    user: null,
+    userData: { authKey: '', items: [], ids: [] },
+    authSource: null,
+    tokenVersion: null,
+    isAdminVerified: false,
+  };
+}
 
 function getBaseUrl(req) {
   const host = req.get('host') || `localhost:${PORT}`;
@@ -17,40 +41,133 @@ function getBaseUrl(req) {
   return `${protocol}://${host}`;
 }
 
-function getRequestAuthKey(req) {
-  const headerKey = req.headers['x-stremio-auth'];
-  if (headerKey) return headerKey;
-  if (req.params && req.params.authKey) return req.params.authKey;
-  if (req.body && req.body.authKey) return req.body.authKey;
-  if (req.query && req.query.authKey) return req.query.authKey;
-  return null;
-}
-
+/**
+ * Resolves the authenticated caller from either:
+ * 1) Stremio Addon URL parameter (:authKey -> st1.<uid>.<sig> or time-limited legacy z_...), OR
+ * 2) Browser HttpOnly session cookie (sw_session + optional sw_admin step-up cookie).
+ * Never trusts raw x-stremio-auth headers on web APIs.
+ */
 async function getRequestUser(req) {
-  const rawKey = getRequestAuthKey(req);
-  if (!rawKey) {
+  const rawAddonParam = req.params && req.params.authKey ? String(req.params.authKey).trim() : '';
+
+  if (rawAddonParam) {
+    if (rawAddonParam.startsWith('st1.')) {
+      const verified = verifyAddonToken(rawAddonParam);
+      if (!verified.valid || !verified.userId) {
+        return emptyRequestUser();
+      }
+
+      const isMetaRoute = String(req.path || '').includes('/meta/');
+      let bucket = db.findUserBucket ? db.findUserBucket(verified.userId) : null;
+      if (!isMetaRoute && typeof db.ensureUserLoaded === 'function') {
+        bucket = (await db.ensureUserLoaded(verified.userId)) || bucket;
+      }
+
+      const email = bucket?.email || null;
+      const isAdmin = Boolean(bucket && (bucket.isAdmin || db.isUserAdmin(bucket)));
+      const hasItems = Array.isArray(bucket?.items) && bucket.items.length > 0;
+      return {
+        authKey: bucket?.settings?.stremioAuthKey || null,
+        userId: verified.userId,
+        userEmail: email,
+        user: bucket
+          ? {
+              id: verified.userId,
+              email: bucket.email,
+              isAdmin,
+              onboardingCompleted: Boolean(bucket.settings?.onboardingCompleted || hasItems),
+            }
+          : null,
+        userData: { authKey: '', items: [], ids: [] },
+        authSource: 'addon_token',
+        tokenVersion: 'st1',
+        isAdminVerified: false,
+      };
+    }
+
+    if (!isLegacyAddonTokenAllowed()) {
+      return emptyRequestUser();
+    }
+
+    const userData = decodeUserData(rawAddonParam);
+    const effectiveAuthKey = userData.authKey || rawAddonParam;
+    const user = await db.resolveUser(effectiveAuthKey, getUserInfo);
     return {
-      authKey: null,
-      userId: null,
-      userEmail: null,
-      user: null,
-      userData: { authKey: '', items: [], ids: [] },
+      authKey: effectiveAuthKey,
+      userId: user ? user.id : null,
+      userEmail: user ? user.email : null,
+      user,
+      userData,
+      authSource: 'legacy_addon_token',
+      tokenVersion: 'legacy',
+      isAdminVerified: false,
     };
   }
-  const userData = decodeUserData(rawKey);
-  const effectiveAuthKey = userData.authKey || rawKey;
-  const user = await db.resolveUser(effectiveAuthKey, getUserInfo);
-  const userId = user ? user.id : null;
-  const userEmail = user ? user.email : null;
-  return { authKey: effectiveAuthKey, userId, userEmail, user, userData };
+
+  const cookies = parseCookies(req.headers?.cookie);
+  const sessionToken = cookies[SESSION_COOKIE_NAME];
+  const session = verifySessionToken(sessionToken);
+  if (!session.valid || !session.userId) {
+    return emptyRequestUser();
+  }
+
+  let bucket = db.findUserBucket ? db.findUserBucket(session.userId) : null;
+  if (typeof db.ensureUserLoaded === 'function') {
+    bucket = (await db.ensureUserLoaded(session.userId)) || bucket;
+  }
+  if (!bucket || !bucket.id) {
+    return emptyRequestUser();
+  }
+
+  const adminToken = cookies[ADMIN_COOKIE_NAME];
+  const adminCheck = verifyAdminSessionToken(adminToken);
+  const isAdmin = Boolean(bucket.isAdmin || db.isUserAdmin(bucket));
+  const isAdminVerified = Boolean(
+    isAdmin && adminCheck.valid && adminCheck.userId === bucket.id
+  );
+  const hasItems = Array.isArray(bucket.items) && bucket.items.length > 0;
+
+  return {
+    authKey: bucket.settings?.stremioAuthKey || null,
+    userId: bucket.id,
+    userEmail: bucket.email,
+    user: {
+      id: bucket.id,
+      email: bucket.email,
+      isAdmin,
+      onboardingCompleted: Boolean(bucket.settings?.onboardingCompleted || hasItems),
+    },
+    userData: { authKey: '', items: [], ids: [] },
+    authSource: 'cookie',
+    tokenVersion: null,
+    isAdminVerified,
+  };
+}
+
+function isLocalBaseUrl(baseUrl) {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?(\/|$)/i.test(
+    String(baseUrl || '').trim()
+  );
 }
 
 async function syncAddonUrlWithAccount(authKey, baseUrl, userId) {
-  if (!authKey || !userId) return;
+  if (!authKey || !userId || !baseUrl) return;
+  // Never overwrite Stremio cloud addon URL/backup from a localhost dev server
+  if (isLocalBaseUrl(baseUrl)) {
+    return;
+  }
+  // Never sync empty/fallback local memory when SUPABASE_URL is set without a working service_role connection
+  if (
+    process.env.SUPABASE_URL &&
+    typeof db.isSupabaseConfigured === 'function' &&
+    !db.isSupabaseConfigured()
+  ) {
+    return;
+  }
   try {
     const items = db.getItems(userId);
     const manifest = getManifest(baseUrl, userId);
-    await saveAccountWatchlist(authKey, baseUrl, items, manifest);
+    await saveAccountWatchlist(authKey, baseUrl, items, manifest, userId);
   } catch (err) {
     console.warn('[AddonSync] Warning syncing addon URL:', err.message);
   }
@@ -133,19 +250,28 @@ async function runBackgroundCheck() {
   };
 
   try {
-    if (typeof db.ensureCronLoaded === 'function') {
-      await db.ensureCronLoaded();
-    } else {
-      await db.ensureLoaded(true);
-    }
+    const batchLimit = process.env.VERCEL ? 30 : 50;
+    const useTargetedCron =
+      typeof db.isSupabaseConfigured === 'function' &&
+      db.isSupabaseConfigured() &&
+      typeof db.loadCronPendingBatch === 'function' &&
+      typeof db.loadCronAutoSyncUsers === 'function';
 
-    // 1. Prioritize pending movie quality checks & notifications FIRST so slow watched syncs
-    // can never starve or time out release detection and alert delivery.
-    const allPending = db.getAllUsersItems().filter((entry) => {
-      if (entry.item.isWatched) return false;
-      const criteria = db.getUserQualityCriteria(entry.userId);
-      return !db.isItemReady(entry.item, criteria);
-    });
+    let allPending;
+    if (useTargetedCron) {
+      allPending = (await db.loadCronPendingBatch(batchLimit)) || [];
+    } else {
+      if (typeof db.ensureLoaded === 'function') {
+        await db.ensureLoaded(true);
+      }
+      // 1. Prioritize pending movie quality checks & notifications FIRST so slow watched syncs
+      // can never starve or time out release detection and alert delivery.
+      allPending = db.getAllUsersItems().filter((entry) => {
+        if (entry.item.isWatched) return false;
+        const criteria = db.getUserQualityCriteria(entry.userId);
+        return !db.isItemReady(entry.item, criteria);
+      });
+    }
     summary.totalPendingItems = allPending.length;
 
     if (allPending.length > 0) {
@@ -170,7 +296,6 @@ async function runBackgroundCheck() {
       }
 
       // Prioritize movies that were least recently checked (or never checked)
-      const batchLimit = process.env.VERCEL ? 30 : 50;
       const uniqueMoviesBatch = Array.from(groupedByMovieId.values())
         .sort((a, b) => a.oldestCheckMs - b.oldestCheckMs)
         .slice(0, batchLimit);
@@ -237,9 +362,11 @@ async function runBackgroundCheck() {
     }
 
     // 2. Sync watched history in bounded parallel chunks after quality checks complete
-    const users = db
-      .getAllUsers()
-      .filter((u) => Boolean(u.authKey) && Boolean(u.settings?.autoSyncWatched));
+    const users = useTargetedCron
+      ? await db.loadCronAutoSyncUsers()
+      : db
+          .getAllUsers()
+          .filter((u) => Boolean(u.authKey) && Boolean(u.settings?.autoSyncWatched));
     if (users.length > 0) {
       console.log(
         `[AutoChecker] Syncing watched history from Stremio for ${users.length} user(s) with autoSync enabled...`
@@ -258,7 +385,11 @@ async function runBackgroundCheck() {
         await Promise.all(
           chunk.map(async (u) => {
             try {
-              if (u.settings?.syncPreviouslyWatched && typeof db.ensureUserLoaded === 'function') {
+              if (
+                !useTargetedCron &&
+                u.settings?.syncPreviouslyWatched &&
+                typeof db.ensureUserLoaded === 'function'
+              ) {
                 await db.ensureUserLoaded(u.id);
               }
               const syncRes = await db.syncWatchedWithStremio(u.authKey, u.id);
@@ -285,7 +416,6 @@ async function runBackgroundCheck() {
 
 module.exports = {
   getBaseUrl,
-  getRequestAuthKey,
   getRequestUser,
   syncAddonUrlWithAccount,
   userSyncThrottle,

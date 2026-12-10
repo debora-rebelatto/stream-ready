@@ -1,5 +1,6 @@
 jest.mock('../lib/db', () => ({
-  ensureLoaded: jest.fn().mockResolvedValue(true),
+  ensureUserLoaded: jest.fn().mockResolvedValue(true),
+  ensureUserMetaItemLoaded: jest.fn().mockResolvedValue(true),
   getItems: jest.fn(),
   getItem: jest.fn(),
   getSettings: jest.fn().mockReturnValue({ minQuality: '1080p' }),

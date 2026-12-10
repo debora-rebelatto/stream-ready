@@ -64,19 +64,22 @@ describe('Domain Stores & Single Source of Truth (Zustand)', () => {
       jest.restoreAllMocks();
     });
 
-    it('bypasses network check when no authKey is stored in browser', async () => {
-      jest.spyOn(authService, 'getAuthKey').mockReturnValue('');
-      const getStatusSpy = jest.spyOn(authService, 'getStatus');
+    it('leaves user null when server reports 401 isUnauthorized on cookie check', async () => {
+      const clearSpy = jest.spyOn(authService, 'clearAuth').mockImplementation(() => {});
+      const getStatusSpy = jest.spyOn(authService, 'getStatus').mockResolvedValue({
+        loggedIn: false,
+        isUnauthorized: true,
+      });
 
       await useAuthStore.getState().checkAuth();
 
-      expect(getStatusSpy).not.toHaveBeenCalled();
+      expect(getStatusSpy).toHaveBeenCalled();
+      expect(clearSpy).toHaveBeenCalled();
       expect(useAuthStore.getState().user).toBeNull();
       expect(useAuthStore.getState().isLoadingAuth).toBe(false);
     });
 
-    it('sets user and applies settings when authKey is valid', async () => {
-      jest.spyOn(authService, 'getAuthKey').mockReturnValue('valid_key');
+    it('sets user and applies settings when HttpOnly session cookie is valid', async () => {
       jest.spyOn(authService, 'getStatus').mockResolvedValue({
         loggedIn: true,
         user: { id: 'u1', email: 'debyr.dbr@gmail.com', onboardingCompleted: false },
@@ -93,7 +96,6 @@ describe('Domain Stores & Single Source of Truth (Zustand)', () => {
     });
 
     it('retains user session even if secondary settings fetch fails', async () => {
-      jest.spyOn(authService, 'getAuthKey').mockReturnValue('valid_key');
       jest.spyOn(authService, 'getStatus').mockResolvedValue({
         loggedIn: true,
         user: { id: 'u1', email: 'debyr.dbr@gmail.com' },
@@ -108,7 +110,6 @@ describe('Domain Stores & Single Source of Truth (Zustand)', () => {
     });
 
     it('clears session when server returns 401 isUnauthorized', async () => {
-      jest.spyOn(authService, 'getAuthKey').mockReturnValue('expired_key');
       const clearSpy = jest.spyOn(authService, 'clearAuth').mockImplementation(() => {});
       jest.spyOn(authService, 'getStatus').mockResolvedValue({
         loggedIn: false,

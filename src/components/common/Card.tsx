@@ -29,15 +29,15 @@ export const Card: React.FC<CardProps> = ({
   ...props
 }) => {
   const variantClasses: Record<CardVariant, string> = {
-    default: 'bg-[#151824] border-white/5',
-    elevated: 'bg-[#1f2438] border-white/10 shadow-md',
+    default: 'bg-[#0e1015] border-white/10',
+    elevated: 'bg-[#12151d] border-white/12 shadow-md',
     interactive:
-      'bg-[#151824] border-white/10 hover:border-white/25 hover:-translate-y-0.5 hover:shadow-xl transition-all cursor-pointer',
-    purple: 'bg-purple-500/5 border-purple-500/25',
-    emerald: 'bg-emerald-500/5 border-emerald-500/25',
-    amber: 'bg-amber-500/5 border-amber-500/25',
-    rose: 'bg-rose-500/5 border-rose-500/25',
-    blue: 'bg-blue-500/5 border-blue-500/25',
+      'bg-[#0e1015] border-white/10 hover:border-white/25 hover:-translate-y-0.5 hover:shadow-xl transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 cursor-pointer',
+    purple: 'bg-[#0e1015] border-purple-400/25',
+    emerald: 'bg-[#0e1015] border-emerald-400/25',
+    amber: 'bg-[#0e1015] border-amber-400/25',
+    rose: 'bg-[#0e1015] border-rose-400/25',
+    blue: 'bg-[#0e1015] border-blue-400/25',
   };
 
   const paddingClasses: Record<CardPadding, string> = {

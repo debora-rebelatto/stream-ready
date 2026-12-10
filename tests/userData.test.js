@@ -1,5 +1,11 @@
 const zlib = require('zlib');
-const { encodeUserData, decodeUserData } = require('../lib/userData');
+const {
+  createAddonToken,
+  verifyAddonToken,
+  isLegacyAddonTokenAllowed,
+  encodeUserData,
+  decodeUserData,
+} = require('../lib/userData');
 
 describe('UserData Module', () => {
   test('deve codificar e decodificar authKey e itens corretamente', () => {
@@ -131,5 +137,13 @@ describe('UserData Module', () => {
     expect(result.authKey).toBe(plainString);
     expect(result.items).toEqual([]);
     expect(result.ids).toEqual([]);
+  });
+
+  test('deve assinar e validar tokens opacos st1. com userId sem expor authKey', () => {
+    const token = createAddonToken('u_tv_99');
+    expect(token.startsWith('st1.')).toBe(true);
+    expect(verifyAddonToken(token)).toEqual({ valid: true, userId: 'u_tv_99' });
+    expect(verifyAddonToken(`${token}tamper`)).toEqual({ valid: false, userId: null });
+    expect(typeof isLegacyAddonTokenAllowed).toBe('function');
   });
 });

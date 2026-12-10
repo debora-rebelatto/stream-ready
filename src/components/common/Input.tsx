@@ -68,7 +68,7 @@ export const Input: React.FC<InputProps> = ({
             error
               ? 'border-rose-500/60 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
               : 'border-white/10 focus:border-purple-500/70 focus:ring-2 focus:ring-purple-500/20'
-          } text-white placeholder-gray-500 focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+          } text-white placeholder-gray-500 focus:outline-none transition-[border-color,box-shadow,background-color] duration-150 disabled:opacity-50 disabled:cursor-not-allowed ${
             sizeClasses[size]
           } ${paddingLeft} ${paddingRight} ${className}`.trim()}
           {...props}
@@ -78,11 +78,11 @@ export const Input: React.FC<InputProps> = ({
           <button
             type="button"
             onClick={onClear}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80"
             aria-label="Clear input"
             title="Clear"
           >
-            <X size={13} />
+            <X size={13} aria-hidden="true" />
           </button>
         ) : (
           rightElement && (

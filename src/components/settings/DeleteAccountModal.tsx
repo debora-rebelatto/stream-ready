@@ -159,7 +159,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
               {isDeleting ? (
                 <>
                   <Spinner size="sm" variant="white" decorative />
-                  <span>Deleting...</span>
+                  <span>Deleting…</span>
                 </>
               ) : (
                 <>

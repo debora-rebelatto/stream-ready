@@ -38,7 +38,6 @@ async function authenticateUser({ email, password, authKey, baseUrl }) {
 
     return {
       success: true,
-      authKey,
       user: {
         ...user,
         trackingExcluded: systemOperationService.isTrackingExcludedUser(user),
@@ -71,7 +70,6 @@ async function authenticateUser({ email, password, authKey, baseUrl }) {
 
   return {
     success: true,
-    authKey: authResult.authKey,
     user: user
       ? {
           ...user,
@@ -81,28 +79,20 @@ async function authenticateUser({ email, password, authKey, baseUrl }) {
   };
 }
 
-async function getSessionStatus({ authKey }) {
-  if (!authKey) {
+async function getSessionStatus({ authKey, userId, user, isAdminVerified = false }) {
+  if (!userId || !user || !user.email) {
     return { statusCode: 401, body: { loggedIn: false } };
   }
 
-  const user = await userRepository.resolveUser(authKey, getUserInfo);
-  if (!user || !user.id || !user.email) {
-    return {
-      statusCode: 401,
-      body: { loggedIn: false, error: 'Invalid or expired Stremio session' },
-    };
+  if (authKey) {
+    triggerUserOnDemandSync(authKey, userId);
+    await watchlistOperationService.restoreCloudWatchlistIfEmpty(authKey, userId, 'auth/me');
   }
-
-  const userId = user.id;
-  triggerUserOnDemandSync(authKey, userId);
-  await watchlistOperationService.restoreCloudWatchlistIfEmpty(authKey, userId, 'auth/me');
 
   return {
     statusCode: 200,
     body: {
       loggedIn: true,
-      authKey,
       user: {
         id: user.id,
         email: user.email,
@@ -110,6 +100,7 @@ async function getSessionStatus({ authKey }) {
         onboardingCompleted: Boolean(user.onboardingCompleted),
         trackingExcluded: systemOperationService.isTrackingExcludedUser(user),
       },
+      adminVerified: Boolean(user.isAdmin && isAdminVerified),
       itemsCount: watchlistRepository.getItems(userId).length,
       supabaseConfigured: userRepository.isSupabaseConfigured(),
     },
@@ -154,7 +145,7 @@ async function installAddonToAccount({ authKey, userId, baseUrl }) {
   const items = watchlistRepository.getItems(userId);
   const manifest = getManifest(baseUrl, userId);
 
-  const success = await saveAccountWatchlist(authKey, baseUrl, items, manifest);
+  const success = await saveAccountWatchlist(authKey, baseUrl, items, manifest, userId);
   if (!success) {
     const err = new Error('Failed to save addon to your official Stremio account.');
     err.statusCode = 400;

@@ -47,7 +47,7 @@ export const Pagination: React.FC<PaginationProps> = ({
   return (
     <div className="mt-8 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
       {/* Items Count & Selector */}
-      <div className="flex items-center gap-3 text-xs text-gray-400 order-2 sm:order-1">
+      <div className="flex items-center gap-3 text-xs text-gray-400 order-2 sm:order-1 tabular-nums">
         <span>
           Showing{' '}
           <strong className="text-white font-semibold">
@@ -58,16 +58,27 @@ export const Pagination: React.FC<PaginationProps> = ({
 
         {onItemsPerPageChange && (
           <div className="flex items-center gap-1.5 ml-2 border-l border-white/10 pl-3">
-            <span className="text-[11px] text-gray-500">Per page:</span>
+            <label htmlFor="pagination-per-page" className="text-[11px] text-gray-500">
+              Per page:
+            </label>
             <select
+              id="pagination-per-page"
               value={itemsPerPage}
               onChange={(e) => onItemsPerPageChange(Number(e.target.value))}
-              className="bg-[#1f2438] text-gray-200 border border-white/10 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-purple-500 cursor-pointer"
+              className="bg-[#1f2438] text-gray-200 border border-white/10 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-purple-500 focus-visible:ring-2 focus-visible:ring-purple-500/30 cursor-pointer"
             >
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={40}>40</option>
-              <option value={60}>60</option>
+              <option value={10} className="bg-[#1f2438] text-gray-200">
+                10
+              </option>
+              <option value={20} className="bg-[#1f2438] text-gray-200">
+                20
+              </option>
+              <option value={40} className="bg-[#1f2438] text-gray-200">
+                40
+              </option>
+              <option value={60} className="bg-[#1f2438] text-gray-200">
+                60
+              </option>
             </select>
           </div>
         )}
@@ -98,7 +109,7 @@ export const Pagination: React.FC<PaginationProps> = ({
         </button>
 
         {/* Mobile Page Indicator (visible on very small screens) */}
-        <div className="sm:hidden px-3 py-1 text-xs font-medium text-gray-300 bg-white/5 rounded-lg border border-white/5">
+        <div className="sm:hidden px-3 py-1 text-xs font-medium text-gray-300 bg-white/5 rounded-lg border border-white/5 tabular-nums">
           {currentPage} / {totalPages}
         </div>
 
@@ -123,7 +134,7 @@ export const Pagination: React.FC<PaginationProps> = ({
               <button
                 key={pageNum}
                 onClick={() => onPageChange(pageNum)}
-                className={`min-w-8.5 min-h-8.5 px-2 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer touch-manipulation ${
+                className={`min-w-8.5 min-h-8.5 px-2 py-1 text-xs font-semibold rounded-lg tabular-nums transition-[transform,background-color,color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.96] motion-reduce:active:scale-100 cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80 ${
                   isActive
                     ? 'bg-[#7b42f6] text-white shadow-md shadow-purple-500/20 border border-purple-400/30 font-bold'
                     : 'text-gray-400 hover:text-white hover:bg-white/5 active:bg-white/10'

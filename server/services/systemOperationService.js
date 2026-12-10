@@ -5,11 +5,22 @@ const {
   analyticsRepository,
   adminRepository,
 } = require('../repositories');
-const { encodeUserData } = require('../../lib/userData');
+const { createAddonToken } = require('../../lib/userData');
+const { verifyAdminPassphrase, verifyTotpCode } = require('../../lib/session');
 const {
   syncAddonUrlWithAccount,
   runBackgroundCheck,
 } = require('../utils/requestContext');
+
+function getAdminSecurityConfig() {
+  const requiresPassphrase = Boolean((process.env.ADMIN_SECRET_KEY || '').trim());
+  const requiresTotp = Boolean((process.env.ADMIN_TOTP_SECRET || '').trim());
+  return {
+    requiresPassphrase,
+    requiresTotp,
+    configured: requiresPassphrase || requiresTotp,
+  };
+}
 
 function getHealthStatus() {
   return {
@@ -40,14 +51,14 @@ async function updateUserSettings({ authKey, userId, settings, baseUrl }) {
   };
 }
 
-async function getSystemInfo({ host, baseUrl, authKey, port }) {
-  const encoded = authKey ? encodeUserData(authKey, []) : '';
+async function getSystemInfo({ host, baseUrl, userId, port }) {
+  const token = userId ? createAddonToken(userId) : '';
 
-  const manifestUrl = authKey
-    ? `${baseUrl}/${encoded}/manifest.json`
+  const manifestUrl = token
+    ? `${baseUrl}/${token}/manifest.json`
     : `${baseUrl}/manifest.json`;
-  const stremioInstallUrl = authKey
-    ? `stremio://${host}/${encoded}/manifest.json`
+  const stremioInstallUrl = token
+    ? `stremio://${host}/${token}/manifest.json`
     : `stremio://${host}/manifest.json`;
   const webStremioInstallUrl = `https://web.stremio.com/#/addons?addon=${encodeURIComponent(manifestUrl)}`;
 
@@ -106,7 +117,100 @@ async function recordClientEvent({ event, data, optOutHeader, user }) {
   return { success: true };
 }
 
-async function getAnalyticsSummary() {
+function getAdminAuthStatus({ user, isAdminVerified = false }) {
+  const cfg = getAdminSecurityConfig();
+  const isAdmin = Boolean(user && user.isAdmin);
+  return {
+    isAdmin,
+    isUnlocked: Boolean(isAdmin && isAdminVerified && cfg.configured),
+    ...cfg,
+  };
+}
+
+function verifyAdminStepUpCredentials({ user, secret, totpCode }) {
+  if (!user || !user.isAdmin) {
+    const err = new Error('Forbidden: Admin access required.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const cfg = getAdminSecurityConfig();
+  if (!cfg.configured) {
+    const err = new Error(
+      'Admin verification is not configured on the server (set ADMIN_SECRET_KEY and/or ADMIN_TOTP_SECRET).'
+    );
+    err.statusCode = 503;
+    throw err;
+  }
+
+  if (cfg.requiresPassphrase && !verifyAdminPassphrase(secret)) {
+    const err = new Error('Invalid admin security passphrase.');
+    err.statusCode = 403;
+    err.code = 'INVALID_ADMIN_SECRET';
+    err.requiresPassphrase = cfg.requiresPassphrase;
+    err.requiresTotp = cfg.requiresTotp;
+    throw err;
+  }
+
+  if (
+    cfg.requiresTotp &&
+    !verifyTotpCode((process.env.ADMIN_TOTP_SECRET || '').trim(), totpCode)
+  ) {
+    const err = new Error('Invalid 6-digit authenticator TOTP code.');
+    err.statusCode = 403;
+    err.code = 'INVALID_ADMIN_TOTP';
+    err.requiresPassphrase = cfg.requiresPassphrase;
+    err.requiresTotp = cfg.requiresTotp;
+    throw err;
+  }
+
+  return true;
+}
+
+function assertAdminAccess({ user, isAdminVerified = false, adminSecretHeader, totpHeader } = {}) {
+  if (!user || !user.isAdmin) {
+    const err = new Error('Forbidden: Admin access required.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const cfg = getAdminSecurityConfig();
+  if (!cfg.configured) {
+    const err = new Error(
+      'Forbidden: Admin access locked until ADMIN_SECRET_KEY or ADMIN_TOTP_SECRET is configured.'
+    );
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (isAdminVerified) {
+    return;
+  }
+
+  const passphraseOk = !cfg.requiresPassphrase || verifyAdminPassphrase(adminSecretHeader);
+  const totpOk =
+    !cfg.requiresTotp ||
+    verifyTotpCode((process.env.ADMIN_TOTP_SECRET || '').trim(), totpHeader);
+
+  if (passphraseOk && totpOk) {
+    return;
+  }
+
+  const err = new Error('Admin step-up verification required.');
+  err.statusCode = 403;
+  err.code = 'ADMIN_STEP_UP_REQUIRED';
+  err.requiresPassphrase = cfg.requiresPassphrase;
+  err.requiresTotp = cfg.requiresTotp;
+  throw err;
+}
+
+async function getAnalyticsSummary({
+  user,
+  isAdminVerified,
+  adminSecretHeader,
+  totpHeader,
+} = {}) {
+  assertAdminAccess({ user, isAdminVerified, adminSecretHeader, totpHeader });
   return analyticsRepository.getAnalyticsStats();
 }
 
@@ -164,17 +268,14 @@ async function triggerCronCheck({ authHeader, querySecret }) {
   };
 }
 
-async function getAdminAnalyticsReport({ user, adminSecretHeader, timeRange = 'all' }) {
-  const envSecret = process.env.ADMIN_SECRET_KEY;
-  const isSecretValid = Boolean(envSecret && adminSecretHeader && adminSecretHeader === envSecret);
-  const isUserAdmin = Boolean(user && user.isAdmin);
-
-  if (!isUserAdmin && !isSecretValid) {
-    const err = new Error('Forbidden: Admin access required.');
-    err.statusCode = 403;
-    throw err;
-  }
-
+async function getAdminAnalyticsReport({
+  user,
+  isAdminVerified = false,
+  adminSecretHeader,
+  totpHeader,
+  timeRange = 'all',
+}) {
+  assertAdminAccess({ user, isAdminVerified, adminSecretHeader, totpHeader });
   return adminRepository.getAdminAnalytics(timeRange);
 }
 
@@ -185,6 +286,8 @@ const systemOperationService = {
   getSystemInfo,
   isTrackingExcludedUser,
   recordClientEvent,
+  getAdminAuthStatus,
+  verifyAdminStepUpCredentials,
   getAnalyticsSummary,
   submitPollVote,
   getUserPollStatus,

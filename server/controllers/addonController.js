@@ -24,7 +24,7 @@ function redirectToConfigure(req, res) {
 async function getCatalogHandler(req, res) {
   try {
     const { type, id, extra } = req.params;
-    const { authKey, userId, userData } = await getRequestUser(req);
+    const { authKey, userId, userData, tokenVersion } = await getRequestUser(req);
     const data = await addonOperationService.getCatalog({
       type,
       id,
@@ -32,6 +32,9 @@ async function getCatalogHandler(req, res) {
       authKey,
       userId,
       userData,
+      tokenVersion,
+      userAgent: req.get('user-agent') || '',
+      origin: req.get('origin') || '',
     });
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     return res.json(data);

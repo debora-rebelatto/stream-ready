@@ -16,24 +16,19 @@ import type {
 } from '../models';
 import { safeStorage } from './safeStorage';
 
-export function getAuthKey(): string | null {
-  return localStorage.getItem('stremioAuthKey');
-}
-
-export function setAuthKey(key: string, email?: string): void {
-  localStorage.setItem('stremioAuthKey', key);
-  if (email) {
-    localStorage.setItem('stremioEmail', email);
+/**
+ * Purges any legacy Stremio credentials previously stored in browser storage.
+ */
+export function clearAuth(): void {
+  try {
+    localStorage.removeItem('stremioAuthKey');
+    localStorage.removeItem('stremioEmail');
+  } catch {
+    // Ignore storage unavailability (SSR / private browsing)
   }
 }
 
-export function clearAuth(): void {
-  localStorage.removeItem('stremioAuthKey');
-  localStorage.removeItem('stremioEmail');
-}
-
 export function getAuthHeaders(): HeadersInit {
-  const key = getAuthKey();
   let isOptOut = safeStorage.get('stremio_tracking_disabled') === 'true';
   const email = safeStorage.get('stremioEmail')?.toLowerCase().trim();
   const excluded = safeStorage.get('stremio_excluded_tracking_emails');
@@ -43,9 +38,19 @@ export function getAuthHeaders(): HeadersInit {
 
   return {
     'Content-Type': 'application/json',
-    ...(key ? { 'x-stremio-auth': key } : {}),
     ...(isOptOut ? { 'x-opt-out-tracking': 'true' } : {}),
   };
+}
+
+function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  return fetch(input, {
+    credentials: 'include',
+    ...init,
+    headers: {
+      ...getAuthHeaders(),
+      ...(init.headers || {}),
+    },
+  });
 }
 
 export async function safeJsonParse<T = any>(
@@ -73,15 +78,11 @@ export const api = {
   async getAuthStatus(): Promise<{
     loggedIn: boolean;
     user?: StremioUser;
+    adminVerified?: boolean;
     isUnauthorized?: boolean;
   }> {
-    const key = getAuthKey();
-    if (!key) return { loggedIn: false, isUnauthorized: true };
-
     try {
-      const res = await fetch('/api/auth/me', {
-        headers: { 'x-stremio-auth': key },
-      });
+      const res = await apiFetch('/api/auth/me');
       if (res.status === 401) {
         return { loggedIn: false, isUnauthorized: true };
       }
@@ -98,16 +99,14 @@ export const api = {
 
   async login(creds: { email?: string; password?: string; authKey?: string }): Promise<{
     success: boolean;
-    authKey: string;
     user: StremioUser;
     error?: string;
   }> {
     const transientStatuses = new Set([502, 503, 504]);
 
     const sendLoginRequest = () =>
-      fetch('/api/auth/login', {
+      apiFetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(creds),
       });
 
@@ -129,16 +128,15 @@ export const api = {
       if (!res.ok) {
         return {
           success: false,
-          authKey: '',
           user: { email: '' },
-          error: data?.error || `Server error (${res.status}): Please check that the server is running.`,
+          error:
+            data?.error || `Server error (${res.status}): Please check that the server is running.`,
         };
       }
       return data;
     } catch (err: any) {
       return {
         success: false,
-        authKey: '',
         user: { email: '' },
         error: err.message || 'Cannot connect to server. Please verify the server is running.',
       };
@@ -147,7 +145,7 @@ export const api = {
 
   async logout(): Promise<void> {
     try {
-      await fetch('/api/auth/logout', { method: 'POST', headers: getAuthHeaders() });
+      await apiFetch('/api/auth/logout', { method: 'POST' });
     } catch (err) {
       console.warn('[Auth] Logout request failed:', err);
     }
@@ -155,18 +153,12 @@ export const api = {
   },
 
   async deleteAccount(): Promise<{ success: boolean; message?: string; error?: string }> {
-    const res = await fetch('/api/auth/account', {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/auth/account', { method: 'DELETE' });
     return res.json();
   },
 
   async installToAccount(): Promise<{ success: boolean; message?: string; error?: string }> {
-    const res = await fetch('/api/auth/install-account', {
-      method: 'POST',
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/auth/install-account', { method: 'POST' });
     return res.json();
   },
 
@@ -176,23 +168,19 @@ export const api = {
     requireAuth: boolean;
   }> {
     const q = filter ? `?filter=${filter}` : '';
-    const res = await fetch(`/api/items${q}`, {
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch(`/api/items${q}`);
     return res.json();
   },
 
   async searchMovies(query: string): Promise<SearchMovieResult[]> {
     if (!query.trim()) return [];
-    const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+    const res = await apiFetch(`/api/search?q=${encodeURIComponent(query)}`);
     return res.json();
   },
 
   async getTopMovies(limit: number = 3): Promise<TopMovieMetric[]> {
     try {
-      const res = await fetch(`/api/top-movies?limit=${limit}`, {
-        headers: getAuthHeaders(),
-      });
+      const res = await apiFetch(`/api/top-movies?limit=${limit}`);
       const data = await safeJsonParse(res, 'Failed to fetch top movies');
       return Array.isArray(data?.movies) ? data.movies : [];
     } catch (err) {
@@ -211,19 +199,15 @@ export const api = {
     error?: string;
     message?: string;
   }> {
-    const res = await fetch('/api/items', {
+    const res = await apiFetch('/api/items', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ id, type }),
     });
     return res.json();
   },
 
   async deleteItem(id: string): Promise<{ success: boolean; stats: WatchlistStats }> {
-    const res = await fetch(`/api/items/${id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch(`/api/items/${id}`, { method: 'DELETE' });
     return res.json();
   },
 
@@ -231,9 +215,8 @@ export const api = {
     id: string,
     watched: boolean
   ): Promise<{ success: boolean; item: WatchlistItem; stats: WatchlistStats }> {
-    const res = await fetch(`/api/items/${id}/watched`, {
+    const res = await apiFetch(`/api/items/${id}/watched`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ watched }),
     });
     return res.json();
@@ -245,10 +228,7 @@ export const api = {
     items: WatchlistItem[];
     stats: WatchlistStats;
   }> {
-    const res = await fetch('/api/items/sync-watched', {
-      method: 'POST',
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/items/sync-watched', { method: 'POST' });
     return res.json();
   },
 
@@ -258,10 +238,7 @@ export const api = {
     becameReady: boolean;
     stats?: WatchlistStats;
   }> {
-    const res = await fetch(`/api/check/${id}`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch(`/api/check/${id}`, { method: 'POST' });
     return res.json();
   },
 
@@ -271,18 +248,15 @@ export const api = {
     newlyReady: number;
     stats: WatchlistStats;
   }> {
-    const res = await fetch('/api/check-all', {
+    const res = await apiFetch('/api/check-all', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ forceAll }),
     });
     return res.json();
   },
 
   async getSettings(): Promise<AppSettings> {
-    const res = await fetch('/api/settings', {
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/settings');
     return res.json();
   },
 
@@ -292,25 +266,20 @@ export const api = {
     items?: WatchlistItem[];
     stats?: WatchlistStats;
   }> {
-    const res = await fetch('/api/settings', {
+    const res = await apiFetch('/api/settings', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(settings),
     });
     return res.json();
   },
 
   async getInfo(): Promise<ServerInfo> {
-    const res = await fetch('/api/info', {
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/info');
     return res.json();
   },
 
   async exportBackup(): Promise<WatchlistItem[]> {
-    const res = await fetch('/api/export', {
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/export');
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || `Failed to export backup (${res.status})`);
@@ -321,18 +290,15 @@ export const api = {
   async importBackup(
     items: WatchlistItem[]
   ): Promise<{ success: boolean; addedCount: number; stats: WatchlistStats }> {
-    const res = await fetch('/api/import', {
+    const res = await apiFetch('/api/import', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ items }),
     });
     return res.json();
   },
 
   async getCustomLists(): Promise<{ success: boolean; lists: CustomList[] }> {
-    const res = await fetch('/api/lists', {
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/lists');
     return res.json();
   },
 
@@ -340,9 +306,8 @@ export const api = {
     name: string,
     emoji = ''
   ): Promise<{ success: boolean; list: CustomList; error?: string }> {
-    const res = await fetch('/api/lists', {
+    const res = await apiFetch('/api/lists', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ name, emoji }),
     });
     return res.json();
@@ -353,9 +318,8 @@ export const api = {
     name: string,
     emoji?: string
   ): Promise<{ success: boolean; list: CustomList; error?: string }> {
-    const res = await fetch(`/api/lists/${id}`, {
+    const res = await apiFetch(`/api/lists/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ name, emoji }),
     });
     return res.json();
@@ -368,10 +332,7 @@ export const api = {
     stats?: WatchlistStats;
     error?: string;
   }> {
-    const res = await fetch(`/api/lists/${id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch(`/api/lists/${id}`, { method: 'DELETE' });
     return res.json();
   },
 
@@ -379,9 +340,8 @@ export const api = {
     id: string,
     listIds: string[]
   ): Promise<{ success: boolean; item: WatchlistItem; error?: string }> {
-    const res = await fetch(`/api/items/${id}/lists`, {
+    const res = await apiFetch(`/api/items/${id}/lists`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ listIds }),
     });
     return res.json();
@@ -389,9 +349,7 @@ export const api = {
 
   async getCuratedLists(): Promise<{ success: boolean; lists: CuratedList[]; error?: string }> {
     try {
-      const res = await fetch('/api/curated-lists', {
-        headers: getAuthHeaders(),
-      });
+      const res = await apiFetch('/api/curated-lists');
       const text = await res.text();
       return text ? JSON.parse(text) : { success: false, lists: [] };
     } catch {
@@ -407,9 +365,8 @@ export const api = {
     error?: string;
   }> {
     try {
-      const res = await fetch(`/api/curated-lists/${encodeURIComponent(id)}/add`, {
+      const res = await apiFetch(`/api/curated-lists/${encodeURIComponent(id)}/add`, {
         method: 'POST',
-        headers: getAuthHeaders(),
       });
       const text = await res.text();
       let data: any = {};
@@ -443,9 +400,8 @@ export const api = {
     customText?: string
   ): Promise<{ success: boolean; vote?: any; error?: string }> {
     try {
-      const res = await fetch('/api/poll/vote', {
+      const res = await apiFetch('/api/poll/vote', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify({ option, customText }),
       });
       return await res.json();
@@ -456,9 +412,7 @@ export const api = {
 
   async getPollStatus(): Promise<{ hasVoted: boolean; vote?: any }> {
     try {
-      const res = await fetch('/api/poll/status', {
-        headers: getAuthHeaders(),
-      });
+      const res = await apiFetch('/api/poll/status');
       return await res.json();
     } catch {
       return { hasVoted: false };
@@ -466,9 +420,7 @@ export const api = {
   },
 
   async getNotificationStatus(): Promise<NotificationStatusResponse> {
-    const res = await fetch('/api/notifications/status', {
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/notifications/status');
     const data = await safeJsonParse(res, 'Failed to load notification settings');
     if (!res.ok) {
       throw new Error(data?.error || `Failed to load notification settings (${res.status})`);
@@ -479,9 +431,8 @@ export const api = {
   async saveNotificationSettings(
     settings: Partial<NotificationPreferences>
   ): Promise<{ success: boolean; error?: string } & Partial<NotificationStatusResponse>> {
-    const res = await fetch('/api/notifications/settings', {
+    const res = await apiFetch('/api/notifications/settings', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(settings),
     });
     const data = await safeJsonParse(res, 'Failed to save notification settings');
@@ -492,9 +443,8 @@ export const api = {
   },
 
   async testNotification(channel: NotificationChannel): Promise<TestNotificationResponse> {
-    const res = await fetch('/api/notifications/test', {
+    const res = await apiFetch('/api/notifications/test', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ channel }),
     });
     const data = await safeJsonParse<TestNotificationResponse>(
@@ -508,10 +458,7 @@ export const api = {
   },
 
   async createTelegramLink(): Promise<TelegramLinkResponse> {
-    const res = await fetch('/api/notifications/telegram/link', {
-      method: 'POST',
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/notifications/telegram/link', { method: 'POST' });
     const data = await safeJsonParse<TelegramLinkResponse>(
       res,
       'Failed to create Telegram link'
@@ -525,10 +472,7 @@ export const api = {
   async unlinkTelegram(): Promise<
     { success: boolean; error?: string } & Partial<NotificationStatusResponse>
   > {
-    const res = await fetch('/api/notifications/telegram/unlink', {
-      method: 'POST',
-      headers: getAuthHeaders(),
-    });
+    const res = await apiFetch('/api/notifications/telegram/unlink', { method: 'POST' });
     const data = await safeJsonParse(res, 'Failed to unlink Telegram');
     if (!res.ok) {
       throw new Error(data?.error || `Failed to unlink Telegram (${res.status})`);

@@ -105,19 +105,19 @@ export const ModalShell: React.FC<ModalShellProps> = ({
                 </div>
               )}
               <div className="min-w-0">
-                <h1 id={titleId} className="text-base sm:text-lg font-bold text-white truncate">
+                <h2 id={titleId} className="text-base sm:text-lg font-bold text-white truncate">
                   {title}
-                </h1>
+                </h2>
                 {subtitle && <p className="text-xs text-gray-400">{subtitle}</p>}
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-purple-400"
+              className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/5 active:scale-[0.96] motion-reduce:active:scale-100 transition-[transform,color,background-color] duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/80"
               aria-label="Close modal"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
 

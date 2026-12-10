@@ -43,12 +43,6 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   checkAuth: async () => {
-    const authKey = authService.getAuthKey();
-    if (!authKey) {
-      set({ user: null, isLoadingAuth: false });
-      return;
-    }
-
     set({ isLoadingAuth: true });
     try {
       const res = await authService.getStatus();
@@ -69,16 +63,15 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       }
 
       if (res.isUnauthorized) {
-        // Token was rejected as expired or invalid (HTTP 401)
-        console.warn('[Auth] Session expired or invalid. Clearing session.');
+        // Session cookie missing, expired, or invalid (HTTP 401)
         resetUser();
         authService.clearAuth();
         set({ user: null });
         return;
       }
 
-      // Transient network or server error (5xx) — preserve stored authKey for retry
-      console.warn('[Auth] Could not verify session with server. Keeping stored session for retry.');
+      // Transient network or server error (5xx)
+      console.warn('[Auth] Could not verify session with server.');
       set({ user: null });
     } catch (err) {
       console.error('[Auth] Unexpected error during checkAuth:', err);
@@ -92,13 +85,13 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     const showToast = useToastStore.getState().showToast;
     try {
       const res = await authService.login({ email, password: pass });
-      if (res.success && res.authKey && res.user) {
+      if (res.success && res.user) {
         const currentUser = get().user;
-        if (authService.getAuthKey() && currentUser?.id !== res.user.id) {
+        if (currentUser && currentUser.id !== res.user.id) {
           resetUser();
         }
+        authService.clearAuth();
         identifyUser(res.user);
-        authService.setAuthKey(res.authKey, res.user.email);
         set({ user: res.user });
 
         try {
@@ -124,13 +117,13 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     const showToast = useToastStore.getState().showToast;
     try {
       const res = await authService.login({ authKey });
-      if (res.success && res.authKey && res.user) {
+      if (res.success && res.user) {
         const currentUser = get().user;
-        if (authService.getAuthKey() && currentUser?.id !== res.user.id) {
+        if (currentUser && currentUser.id !== res.user.id) {
           resetUser();
         }
+        authService.clearAuth();
         identifyUser(res.user);
-        authService.setAuthKey(res.authKey, res.user.email);
         set({ user: res.user });
 
         try {
@@ -157,7 +150,6 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     authService.clearAuth();
     set({ user: null });
 
-    // Clean up domain stores on logout
     useWatchlistStore.getState().clearWatchlistState();
     useCustomListStore.getState().clearCustomListsState();
 
