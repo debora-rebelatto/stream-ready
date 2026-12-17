@@ -1,6 +1,15 @@
 const { watchlistOperationService } = require('../services');
 const { getBaseUrl, getRequestUser } = require('../utils/requestContext');
 
+function sendControllerError(res, err) {
+  return res.status(err.statusCode || 500).json({
+    error: err.message,
+    ...(err.code ? { code: err.code } : {}),
+    ...(err.item ? { item: err.item } : {}),
+    ...(err.stats ? { stats: err.stats } : {}),
+  });
+}
+
 async function getItemsHandler(req, res) {
   try {
     const { authKey, userId } = await getRequestUser(req);
@@ -14,7 +23,7 @@ async function getItemsHandler(req, res) {
     });
     return res.json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return sendControllerError(res, err);
   }
 }
 
@@ -79,7 +88,7 @@ async function checkSingleItemHandler(req, res) {
     });
     return res.json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return sendControllerError(res, err);
   }
 }
 
@@ -109,7 +118,7 @@ async function deleteItemHandler(req, res) {
     });
     return res.json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return sendControllerError(res, err);
   }
 }
 
@@ -127,7 +136,7 @@ async function toggleWatchedHandler(req, res) {
     });
     return res.json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return sendControllerError(res, err);
   }
 }
 
@@ -196,7 +205,7 @@ async function importWatchlistHandler(req, res) {
     });
     return res.json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return sendControllerError(res, err);
   }
 }
 
