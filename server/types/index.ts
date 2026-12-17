@@ -148,6 +148,8 @@ export interface CuratedListItem {
   type?: string;
   name: string;
   year?: string;
+  released?: string;
+  releaseDate?: string;
   poster?: string;
   banner?: string;
   genres?: string[];

@@ -24,9 +24,6 @@ export async function searchMovies(query: string): Promise<CinemetaItem[]> {
     if (timeout && typeof timeout.unref === 'function') {
       timeout.unref();
     }
-    if (timeout && typeof timeout.unref === 'function') {
-      timeout.unref();
-    }
 
     const res = await fetch(url, { signal: controller.signal });
 
@@ -59,13 +56,17 @@ export async function searchMovies(query: string): Promise<CinemetaItem[]> {
 /**
  * Obtém detalhes completos de um filme no Cinemeta
  */
-export async function getMeta(type: string = 'movie', id: string): Promise<CinemetaDetail | null> {
+export async function getMeta(
+  type: string = 'movie',
+  id: string,
+  timeoutMs: number = 8000
+): Promise<CinemetaDetail | null> {
   const url = `${CINEMETA_URL}/meta/${type}/${id}.json`;
 
   let timeout: NodeJS.Timeout | undefined;
   try {
     const controller = new AbortController();
-    timeout = setTimeout(() => controller.abort(), 8000);
+    timeout = setTimeout(() => controller.abort(), timeoutMs);
     if (timeout && typeof timeout.unref === 'function') {
       timeout.unref();
     }

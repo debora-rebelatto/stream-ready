@@ -4,7 +4,7 @@ const { getBaseUrl, getRequestUser } = require('../utils/requestContext');
 function sendControllerError(res, err) {
   return res.status(err.statusCode || 500).json({
     error: err.message,
-    ...(err.code ? { code: err.code } : {}),
+    ...(err.code ? { success: false, code: err.code } : {}),
     ...(err.item ? { item: err.item } : {}),
     ...(err.stats ? { stats: err.stats } : {}),
   });
@@ -29,8 +29,7 @@ async function getItemsHandler(req, res) {
 
 async function searchMoviesHandler(req, res) {
   try {
-    const results = await watchlistOperationService.searchMovieCatalog(req.query.q);
-    res.json(results);
+    res.json(await watchlistOperationService.searchMovieCatalog(req.query.q));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -38,8 +37,7 @@ async function searchMoviesHandler(req, res) {
 
 async function getTrendingHandler(req, res) {
   try {
-    const movies = await watchlistOperationService.getTrendingMovies(req.query.limit);
-    res.json({ success: true, movies });
+    res.json({ success: true, movies: await watchlistOperationService.getTrendingMovies(req.query.limit) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -47,8 +45,7 @@ async function getTrendingHandler(req, res) {
 
 async function getTopMoviesHandler(req, res) {
   try {
-    const movies = await watchlistOperationService.getTopCommunityMovies(req.query.limit);
-    res.json({ success: true, movies });
+    res.json({ success: true, movies: await watchlistOperationService.getTopCommunityMovies(req.query.limit) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -96,12 +93,10 @@ async function checkAllItemsHandler(req, res) {
   try {
     const { userId } = await getRequestUser(req);
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
     const { forceAll = true } = req.body || {};
-    const result = await watchlistOperationService.recheckAllMovies({ userId, forceAll });
-    return res.json(result);
+    return res.json(await watchlistOperationService.recheckAllMovies({ userId, forceAll }));
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return sendControllerError(res, err);
   }
 }
 
@@ -161,7 +156,6 @@ async function syncBatchHandler(req, res) {
   try {
     const { authKey, userId } = await getRequestUser(req);
     if (!authKey || !userId) return res.status(401).json({ error: 'Unauthorized' });
-
     const result = await watchlistOperationService.syncClientBatch({
       authKey,
       userId,
@@ -170,7 +164,7 @@ async function syncBatchHandler(req, res) {
     });
     return res.json(result);
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return sendControllerError(res, err);
   }
 }
 
@@ -182,13 +176,12 @@ async function exportWatchlistHandler(req, res) {
         error: 'Unauthorized. Please sign in with your Stremio account to export your watchlist.',
       });
     }
-
     const items = await watchlistOperationService.exportWatchlist({ authKey, userId });
     res.setHeader('Content-Disposition', 'attachment; filename="stremio-watchlist.json"');
     res.setHeader('Content-Type', 'application/json');
     return res.send(JSON.stringify(items, null, 2));
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return sendControllerError(res, err);
   }
 }
 

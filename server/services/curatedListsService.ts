@@ -101,6 +101,7 @@ export async function addCuratedListToUser(
         type: 'movie',
         name: item.name,
         year: item.year,
+        releaseDate: (item as any).releaseDate || (item as any).released || null,
         poster: item.poster,
         banner: item.banner,
         genres: item.genres || [],
@@ -110,6 +111,9 @@ export async function addCuratedListToUser(
         bestQuality: 'Pending',
         streamCount: 0,
         customLists: [targetListId],
+        ...(item.releaseDate || item.released
+          ? { releaseDate: item.releaseDate || item.released }
+          : {}),
       };
 
       operations.push(
@@ -125,6 +129,7 @@ export async function addCuratedListToUser(
                       bestQuality: q.bestQuality,
                       streamCount: q.streamCount,
                       lastChecked: q.checkedAt,
+                      ...(q.released ? { releaseDate: q.released } : {}),
                     },
                     userId
                   );

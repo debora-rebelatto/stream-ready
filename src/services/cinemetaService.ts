@@ -36,6 +36,7 @@ export const cinemetaService = {
           genres: item.genres || [],
           description: item.description || '',
           imdbRating: item.imdbRating || '',
+          ...(item.released ? { released: String(item.released) } : {}),
         }));
     } catch (err: any) {
       console.warn(
@@ -74,6 +75,7 @@ export const cinemetaService = {
         genres: m.genres || [],
         description: m.description || '',
         imdbRating: m.imdbRating || '',
+        ...(m.released ? { released: String(m.released) } : {}),
       };
     } catch {
       return null;

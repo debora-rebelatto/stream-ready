@@ -55,6 +55,7 @@ async function listUserItems({ authKey, userId, filter, tab, listId }) {
 
   triggerUserOnDemandSync(authKey, userId);
   await restoreCloudWatchlistIfEmpty(authKey, userId, 'api/items');
+  await backfillMissingReleaseDates(userId);
 
   const effectiveFilter = tab || filter;
   let items = watchlistRepository.getEnrichedItems(userId);
@@ -168,6 +169,8 @@ async function addMovieToWatchlist({ authKey, userId, id, type = 'movie', baseUr
       year: meta.year,
       releaseDate: meta.released || null,
       poster: meta.poster,
+      banner: meta.banner || '',
+      description: meta.description || '',
       imdbRating: meta.imdbRating ? String(meta.imdbRating) : '',
       ...buildQualityPatch(quality),
     },
@@ -183,6 +186,33 @@ async function addMovieToWatchlist({ authKey, userId, id, type = 'movie', baseUr
     item: enrichItemForUser(saved, userId),
     stats: watchlistRepository.getStats(userId),
   };
+}
+
+const LIST_BACKFILL_LIMIT = 15;
+const LIST_BACKFILL_BUDGET_MS = 2500;
+
+async function backfillMissingReleaseDates(userId) {
+  const candidates = watchlistRepository
+    .getItems(userId)
+    .filter((i) => !i.isWatched && !i.releaseDate && !i.released)
+    .sort((a, b) => Number(Boolean(a.has1080pPlus)) - Number(Boolean(b.has1080pPlus)))
+    .slice(0, LIST_BACKFILL_LIMIT);
+
+  if (candidates.length === 0) return;
+
+  let budgetTimer;
+  try {
+    const work = Promise.all(candidates.map((item) => resolveMissingReleaseDate(item, userId)));
+    const budget = new Promise((resolve) => {
+      budgetTimer = setTimeout(resolve, LIST_BACKFILL_BUDGET_MS);
+      if (budgetTimer && typeof budgetTimer.unref === 'function') {
+        budgetTimer.unref();
+      }
+    });
+    await Promise.race([work, budget]);
+  } finally {
+    if (budgetTimer) clearTimeout(budgetTimer);
+  }
 }
 
 async function resolveMissingReleaseDate(item, userId) {
@@ -361,7 +391,11 @@ async function syncClientBatch({ authKey, userId, clientItems, baseUrl }) {
   for (const item of clientItems) {
     if (!item || !item.id) continue;
     if (!watchlistRepository.getItem(item.id, userId)) {
-      watchlistRepository.addItem(item, userId);
+      const sanitizedItem =
+        item.isWatched && watchlistRepository.isBeforeReleaseDate(item)
+          ? { ...item, isWatched: false, watchedAt: null }
+          : item;
+      watchlistRepository.addItem(sanitizedItem, userId);
       added++;
       if (
         !item.bestQuality ||
@@ -414,7 +448,11 @@ async function importWatchlist({ authKey, userId, items, baseUrl }) {
   let addedCount = 0;
   for (const item of items) {
     if (item && item.id && item.name) {
-      watchlistRepository.addItem(item, userId);
+      const sanitizedItem =
+        item.isWatched && watchlistRepository.isBeforeReleaseDate(item)
+          ? { ...item, isWatched: false, watchedAt: null }
+          : item;
+      watchlistRepository.addItem(sanitizedItem, userId);
       addedCount++;
     }
   }

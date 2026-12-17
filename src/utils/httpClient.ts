@@ -214,12 +214,18 @@ export const api = {
   async setWatched(
     id: string,
     watched: boolean
-  ): Promise<{ success: boolean; item: WatchlistItem; stats: WatchlistStats }> {
+  ): Promise<{
+    success?: boolean;
+    item?: WatchlistItem;
+    stats?: WatchlistStats;
+    error?: string;
+    code?: string;
+  }> {
     const res = await apiFetch(`/api/items/${id}/watched`, {
       method: 'POST',
       body: JSON.stringify({ watched }),
     });
-    return res.json();
+    return safeJsonParse(res, 'Failed to update watched status.');
   },
 
   async syncWatchedFromStremio(): Promise<{

@@ -5,7 +5,7 @@ import {
   useWatchlistStore,
   useToastStore,
 } from '../../src/stores';
-import { authService, systemService } from '../../src/services';
+import { authService, systemService, watchlistService } from '../../src/services';
 import {
   useAuth,
   useWatchlist,
@@ -217,6 +217,94 @@ describe('Domain Stores & Single Source of Truth (Zustand)', () => {
       clearWatchlistState();
       expect(useWatchlistStore.getState().items).toHaveLength(0);
       expect(useWatchlistStore.getState().stats.total).toBe(0);
+    });
+
+    it('blocks markWatched on unreleased items before calling API and handles server rejection', async () => {
+      const setWatchedSpy = jest.spyOn(watchlistService, 'setWatched');
+
+      useWatchlistStore.setState({
+        items: [
+          {
+            id: 'tt21357150',
+            name: 'Avengers: Doomsday',
+            type: 'movie',
+            releaseDate: '2099-12-18',
+            has1080pPlus: false,
+            streamCount: 0,
+            isWatched: false,
+            computed: {
+              status: 'unreleased',
+              isWatched: false,
+              isReady: false,
+              isNewRelease: false,
+              isUnreleased: true,
+              isBeforeReleaseDate: true,
+              canMarkWatched: false,
+              qualityLabel: 'Unreleased',
+              streamsLabel: '0 sources',
+              hasAtmos: false,
+              hasSurround: false,
+              isLosslessAudio: false,
+              audioFormat: '',
+              activeTargetQuality: '1080p',
+              activeTargetAudio: 'any',
+            },
+          },
+          {
+            id: 'tt31378509',
+            name: 'Legacy Unreleased Entry',
+            type: 'movie',
+            has1080pPlus: false,
+            streamCount: 0,
+            isWatched: false,
+          },
+        ],
+      });
+
+      await useWatchlistStore.getState().markWatched('tt21357150', true);
+      expect(setWatchedSpy).not.toHaveBeenCalled();
+      expect(useToastStore.getState().toasts.at(-1)?.type).toBe('error');
+
+      setWatchedSpy.mockResolvedValueOnce({
+        success: false,
+        error: 'Cannot mark an unreleased movie as watched before its release date.',
+        code: 'UNRELEASED_MOVIE',
+        item: {
+          id: 'tt31378509',
+          name: 'Legacy Unreleased Entry',
+          type: 'movie',
+          releaseDate: '2099-12-18T00:00:00.000Z',
+          has1080pPlus: false,
+          streamCount: 0,
+          isWatched: false,
+          computed: {
+            status: 'unreleased',
+            isWatched: false,
+            isReady: false,
+            isNewRelease: false,
+            isUnreleased: true,
+            isBeforeReleaseDate: true,
+            canMarkWatched: false,
+            qualityLabel: 'Unreleased',
+            streamsLabel: '0 sources',
+            hasAtmos: false,
+            hasSurround: false,
+            isLosslessAudio: false,
+            audioFormat: '',
+            activeTargetQuality: '1080p',
+            activeTargetAudio: 'any',
+          },
+        },
+      });
+
+      await useWatchlistStore.getState().markWatched('tt31378509', true);
+      expect(setWatchedSpy).toHaveBeenCalledWith('tt31378509', true);
+      const updated = useWatchlistStore.getState().items.find((i) => i.id === 'tt31378509');
+      expect(updated?.isWatched).toBe(false);
+      expect(updated?.computed?.canMarkWatched).toBe(false);
+      expect(useToastStore.getState().toasts.at(-1)?.message).toContain('release date');
+
+      setWatchedSpy.mockRestore();
     });
   });
 

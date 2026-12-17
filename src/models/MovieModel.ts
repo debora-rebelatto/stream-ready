@@ -22,6 +22,8 @@ export interface MovieComputedStatus {
   isReady: boolean;
   isNewRelease: boolean;
   isUnreleased: boolean;
+  isBeforeReleaseDate?: boolean;
+  canMarkWatched?: boolean;
   qualityTier?: MovieQualityTier;
   qualityLabel: string;
   streamsLabel: string;
@@ -84,4 +86,6 @@ export interface SearchMovieResult {
   genres?: string[];
   description?: string;
   imdbRating?: string;
+  released?: string | null;
+  releaseDate?: string | null;
 }

@@ -125,6 +125,8 @@ describe('addonOperationService Unit Tests', () => {
 
   test('getCatalog records throttled addon_catalog_accessed telemetry with platform and tokenVersion', async () => {
     const userRepo = require('../../server/repositories').userRepository;
+    const cinemeta = require('../../lib/cinemeta');
+    jest.spyOn(cinemeta, 'getMeta').mockResolvedValue(null);
     jest.spyOn(userRepo, 'ensureUserLoaded').mockResolvedValue();
     jest.spyOn(watchlistRepository, 'getItems').mockReturnValue([{ id: 'tt111', name: 'Film' }]);
     const analyticsSpy = jest

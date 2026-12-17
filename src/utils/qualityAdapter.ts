@@ -58,6 +58,8 @@ const DEFAULT_COMPUTED_STATUS: MovieComputedStatus = {
   isReady: false,
   isNewRelease: false,
   isUnreleased: false,
+  isBeforeReleaseDate: false,
+  canMarkWatched: true,
   qualityTier: 'pending',
   qualityLabel: 'Pending',
   streamsLabel: '0 sources',
@@ -68,6 +70,89 @@ const DEFAULT_COMPUTED_STATUS: MovieComputedStatus = {
   activeTargetQuality: '1080p',
   activeTargetAudio: 'any',
 };
+
+export const UNRELEASED_WATCHED_ERROR_MESSAGE =
+  'Cannot mark an unreleased movie as watched before its release date.';
+
+function extractUtcCalendarDay(dateStr?: string | null): string | null {
+  if (!dateStr) return null;
+  const trimmed = String(dateStr).trim();
+  if (!trimmed) return null;
+  const parsedMs = new Date(trimmed).getTime();
+  if (Number.isNaN(parsedMs)) return null;
+  const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoPrefix) return isoPrefix[1];
+  return new Date(parsedMs).toISOString().slice(0, 10);
+}
+
+function isReleaseDatePending(item?: WatchlistItem | null, nowMs: number = Date.now()): boolean {
+  if (!item) return false;
+  const releaseDay = extractUtcCalendarDay(item.released || item.releaseDate);
+  if (releaseDay) {
+    const todayDay = new Date(nowMs).toISOString().slice(0, 10);
+    return todayDay < releaseDay;
+  }
+  const yearMatch = item.year !== undefined && item.year !== null ? String(item.year).match(/\d{4}/) : null;
+  if (yearMatch) {
+    const releaseYear = parseInt(yearMatch[0], 10);
+    const currentYear = new Date(nowMs).getUTCFullYear();
+    if (releaseYear > currentYear) return true;
+  }
+  return false;
+}
+
+export function formatReleaseDateLabel(dateStr?: string | null): string {
+  const day = extractUtcCalendarDay(dateStr);
+  if (!day) return '';
+  const parsed = new Date(`${day}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+export function isMovieMarkWatchedBlocked(item?: WatchlistItem | null): boolean {
+  if (!item) return false;
+  const computed = getMovieComputedStatus(item);
+  if (computed.isWatched) return false;
+  return Boolean(computed.isBeforeReleaseDate) || computed.canMarkWatched === false;
+}
+
+export function getWatchButtonTooltip(
+  item: WatchlistItem,
+  isWatched: boolean,
+  isBlocked: boolean
+): string {
+  if (isWatched) return 'Restore to active Watchlist';
+  if (!isBlocked) return 'Mark as Watched (Archive)';
+  const formattedDate = formatReleaseDateLabel(item.released || item.releaseDate);
+  if (formattedDate) {
+    return `Cannot mark as watched before release date (${formattedDate})`;
+  }
+  return UNRELEASED_WATCHED_ERROR_MESSAGE;
+}
+
+export function mergeWatchedItemUpdate(
+  items: WatchlistItem[],
+  id: string,
+  watched: boolean,
+  serverItem?: WatchlistItem
+): WatchlistItem[] {
+  return items.map((i) => {
+    if (i.id !== id) return i;
+    if (serverItem) {
+      return { ...serverItem, imdbRating: serverItem.imdbRating || i.imdbRating };
+    }
+    return {
+      ...i,
+      isWatched: watched,
+      watchedAt: watched ? new Date().toISOString() : null,
+    };
+  });
+}
 
 /**
  * Pure read-only accessor for backend-computed quality & status metadata.
@@ -82,12 +167,18 @@ export function getMovieComputedStatus(item?: WatchlistItem | null): MovieComput
   }
   const isWatched = Boolean(item.isWatched);
   const isReady = Boolean(item.has1080pPlus);
+  const isBeforeReleaseDate = isReleaseDatePending(item);
+  const canMarkWatched = isWatched || !isBeforeReleaseDate;
+  const isUnreleased = !isWatched && isBeforeReleaseDate;
   return {
     ...DEFAULT_COMPUTED_STATUS,
-    status: isWatched ? 'watched' : isReady ? 'ready' : 'waiting',
+    status: isWatched ? 'watched' : isReady ? 'ready' : isUnreleased ? 'unreleased' : 'waiting',
     isWatched,
     isReady,
-    qualityLabel: formatQualityLabel(item.bestQuality),
+    isUnreleased,
+    isBeforeReleaseDate,
+    canMarkWatched,
+    qualityLabel: isUnreleased ? 'Unreleased' : formatQualityLabel(item.bestQuality),
     streamsLabel: item.streamCount > 0 ? `${item.streamCount} sources` : '0 sources',
     hasAtmos: Boolean(item.hasAtmos),
     hasSurround: Boolean(item.hasSurround),

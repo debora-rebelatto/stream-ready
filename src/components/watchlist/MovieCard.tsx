@@ -1,6 +1,12 @@
 import React, { useState, useCallback } from 'react';
 import type { MovieCardStatus, WatchlistItem } from '../../models';
-import { getMovieComputedStatus } from '../../utils';
+import {
+  formatReleaseDateLabel,
+  getMovieComputedStatus,
+  getWatchButtonTooltip,
+  isMovieMarkWatchedBlocked,
+  type WatchlistTab,
+} from '../../utils';
 import { useWatchlist } from '../../context/useAppContext';
 import { Badge, ListIcon, type BadgeVariant } from '../common';
 import { MovieCardActionButton } from './MovieCardActionButton';
@@ -64,17 +70,28 @@ const FALLBACK_POSTER =
 
 interface MovieCardProps {
   item: WatchlistItem;
+  currentTab?: WatchlistTab;
   onDelete: (id: string, name: string) => void;
 }
 
-export const MovieCard: React.FC<MovieCardProps> = ({ item, onDelete }) => {
-  const { markWatched, customLists, toggleItemCustomList } = useWatchlist();
+export const MovieCard: React.FC<MovieCardProps> = ({
+  item,
+  currentTab: currentTabProp,
+  onDelete,
+}) => {
+  const { markWatched, customLists, toggleItemCustomList, currentTab: storeCurrentTab } =
+    useWatchlist();
   const [isListMenuOpen, setIsListMenuOpen] = useState(false);
 
   const closeListMenu = useCallback(() => setIsListMenuOpen(false), []);
 
+  const effectiveTab = currentTabProp ?? storeCurrentTab;
   const computed = getMovieComputedStatus(item);
   const { status, isWatched, isReady, isUnreleased } = computed;
+  const isMarkWatchedBlocked = isMovieMarkWatchedBlocked(item);
+  const showWatchButton = isWatched || (!isMarkWatchedBlocked && effectiveTab !== 'unreleased');
+  const watchButtonTooltip = getWatchButtonTooltip(item, isWatched, isMarkWatchedBlocked);
+  const releaseDateLabel = formatReleaseDateLabel(item.released || item.releaseDate);
   const badgeConfig = MOVIE_STATUS_BADGE_MAP[status];
 
   const itemCustomListIds = item.customLists || [];
@@ -95,6 +112,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({ item, onDelete }) => {
 
   const handleToggleWatched = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isMarkWatchedBlocked) return;
     markWatched(item.id, !isWatched);
   };
 
@@ -127,7 +145,12 @@ export const MovieCard: React.FC<MovieCardProps> = ({ item, onDelete }) => {
         />
 
         {/* Compact Status Pill (Top-Left) */}
-        <div className="absolute top-2 left-2 z-10">
+        <div
+          className="absolute top-2 left-2 z-10"
+          title={
+            isUnreleased && releaseDateLabel ? `Release date: ${releaseDateLabel}` : undefined
+          }
+        >
           <Badge
             variant={badgeConfig.variant}
             size="xs"
@@ -148,13 +171,15 @@ export const MovieCard: React.FC<MovieCardProps> = ({ item, onDelete }) => {
               : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100'
           }`}
         >
-          <MovieCardActionButton
-            variant={isWatched ? 'purple' : 'emerald'}
-            onClick={handleToggleWatched}
-            title={isWatched ? 'Restore to active Watchlist' : 'Mark as Watched (Archive)'}
-            aria-label={isWatched ? 'Restore movie' : 'Mark as watched'}
-            icon={isWatched ? <RotateCcw size={12} /> : <Eye size={12} />}
-          />
+          {showWatchButton && (
+            <MovieCardActionButton
+              variant={isWatched ? 'purple' : 'emerald'}
+              onClick={handleToggleWatched}
+              title={watchButtonTooltip}
+              aria-label={isWatched ? 'Restore movie' : 'Mark as watched'}
+              icon={isWatched ? <RotateCcw size={12} /> : <Eye size={12} />}
+            />
+          )}
 
           <MovieCardActionButton
             variant={itemLists.length > 0 ? 'purple' : 'neutral'}

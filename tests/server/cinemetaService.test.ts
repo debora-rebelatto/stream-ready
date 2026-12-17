@@ -92,6 +92,7 @@ describe('Backend CinemetaService (server/services/cinemetaService.ts)', () => {
             id: 'tt0111161',
             name: 'The Shawshank Redemption',
             year: '1994',
+            released: '1994-10-14T00:00:00.000Z',
             runtime: '142 min',
             director: ['Frank Darabont'],
             cast: ['Tim Robbins', 'Morgan Freeman'],
@@ -103,6 +104,7 @@ describe('Backend CinemetaService (server/services/cinemetaService.ts)', () => {
       expect(meta).not.toBeNull();
       expect(meta?.id).toBe('tt0111161');
       expect(meta?.name).toBe('The Shawshank Redemption');
+      expect(meta?.released).toBe('1994-10-14T00:00:00.000Z');
       expect(meta?.director).toEqual(['Frank Darabont']);
     });
 
