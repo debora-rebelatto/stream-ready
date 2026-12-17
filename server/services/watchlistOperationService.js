@@ -55,6 +55,7 @@ async function listUserItems({ authKey, userId, filter, tab, listId }) {
 
   triggerUserOnDemandSync(authKey, userId);
   await restoreCloudWatchlistIfEmpty(authKey, userId, 'api/items');
+  await backfillMissingReleaseDates(userId);
 
   const effectiveFilter = tab || filter;
   let items = watchlistRepository.getEnrichedItems(userId);
@@ -166,7 +167,10 @@ async function addMovieToWatchlist({ authKey, userId, id, type = 'movie', baseUr
       type: 'movie',
       name: meta.name,
       year: meta.year,
+      releaseDate: meta.released || null,
       poster: meta.poster,
+      banner: meta.banner || '',
+      description: meta.description || '',
       imdbRating: meta.imdbRating ? String(meta.imdbRating) : '',
       ...buildQualityPatch(quality),
     },
@@ -184,6 +188,61 @@ async function addMovieToWatchlist({ authKey, userId, id, type = 'movie', baseUr
   };
 }
 
+const LIST_BACKFILL_LIMIT = 15;
+const LIST_BACKFILL_BUDGET_MS = 2500;
+
+async function backfillMissingReleaseDates(userId) {
+  const candidates = watchlistRepository
+    .getItems(userId)
+    .filter((i) => !i.isWatched && !i.releaseDate && !i.released)
+    .sort((a, b) => Number(Boolean(a.has1080pPlus)) - Number(Boolean(b.has1080pPlus)))
+    .slice(0, LIST_BACKFILL_LIMIT);
+
+  if (candidates.length === 0) return;
+
+  let budgetTimer;
+  try {
+    const work = Promise.all(candidates.map((item) => resolveMissingReleaseDate(item, userId)));
+    const budget = new Promise((resolve) => {
+      budgetTimer = setTimeout(resolve, LIST_BACKFILL_BUDGET_MS);
+      if (budgetTimer && typeof budgetTimer.unref === 'function') {
+        budgetTimer.unref();
+      }
+    });
+    await Promise.race([work, budget]);
+  } finally {
+    if (budgetTimer) clearTimeout(budgetTimer);
+  }
+}
+
+async function resolveMissingReleaseDate(item, userId) {
+  if (!item || item.releaseDate || item.released) return item;
+  try {
+    const meta = await getMeta(item.type || 'movie', item.id);
+    const releaseDate = meta?.released || meta?.releaseDate || null;
+    if (releaseDate) {
+      return (
+        (await watchlistRepository.updateItem(item.id, { releaseDate }, userId)) || {
+          ...item,
+          releaseDate,
+        }
+      );
+    }
+  } catch (err) {
+    console.warn(`[Watchlist] Release date lookup skipped for ${item.id}:`, err?.message || err);
+  }
+  return item;
+}
+
+async function fetchMissingMetaSafe(item) {
+  if (!item || item.releaseDate || item.released) return null;
+  try {
+    return await getMeta(item.type || 'movie', item.id);
+  } catch {
+    return null;
+  }
+}
+
 async function recheckSingleMovie({ userId, id }) {
   const item = watchlistRepository.getItem(id, userId);
   if (!item) {
@@ -194,9 +253,16 @@ async function recheckSingleMovie({ userId, id }) {
 
   const criteria = getUserCriteria(userId);
   const wasReady = watchlistRepository.isItemReady(item, criteria);
-  const quality = await checkMovieQuality(id, item.type || 'movie', item.name, item.year);
+  const [quality, meta] = await Promise.all([
+    checkMovieQuality(id, item.type || 'movie', item.name, item.year),
+    fetchMissingMetaSafe(item),
+  ]);
+  const patch = buildQualityPatch(quality);
+  if (!patch.releaseDate && meta?.released) {
+    patch.releaseDate = meta.released;
+  }
 
-  const updated = await watchlistRepository.updateItem(id, buildQualityPatch(quality), userId);
+  const updated = await watchlistRepository.updateItem(id, patch, userId);
   const enriched = enrichItemForUser(updated, userId);
 
   return {
@@ -218,18 +284,16 @@ async function recheckAllMovies({ userId, forceAll = true }) {
 
   for (const item of items) {
     const wasReady = watchlistRepository.isItemReady(item, criteria);
-    const quality = await checkMovieQuality(
-      item.id,
-      item.type || 'movie',
-      item.name,
-      item.year
-    );
+    const [quality, meta] = await Promise.all([
+      checkMovieQuality(item.id, item.type || 'movie', item.name, item.year),
+      fetchMissingMetaSafe(item),
+    ]);
+    const patch = buildQualityPatch(quality, { includeExtended: true });
+    if (!patch.releaseDate && meta?.released) {
+      patch.releaseDate = meta.released;
+    }
 
-    const updated = await watchlistRepository.updateItem(
-      item.id,
-      buildQualityPatch(quality, { includeExtended: true }),
-      userId
-    );
+    const updated = await watchlistRepository.updateItem(item.id, patch, userId);
 
     if (!wasReady && watchlistRepository.isItemReady(updated, criteria)) {
       newlyReady++;
@@ -258,7 +322,29 @@ async function removeMovie({ authKey, userId, id, baseUrl }) {
 }
 
 async function toggleMovieWatched({ authKey, userId, id, watched, baseUrl }) {
-  const updated = await watchlistRepository.setWatched(id, watched !== false, userId);
+  const existing = watchlistRepository.getItem(id, userId);
+  if (!existing) {
+    const err = new Error('Item not found in watchlist');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const shouldMarkWatched = watched !== false;
+  if (shouldMarkWatched) {
+    const targetItem = await resolveMissingReleaseDate(existing, userId);
+    if (watchlistRepository.isBeforeReleaseDate(targetItem)) {
+      const err = new Error(
+        'Cannot mark an unreleased movie as watched before its release date.'
+      );
+      err.statusCode = 400;
+      err.code = 'UNRELEASED_MOVIE';
+      err.item = enrichItemForUser(targetItem, userId);
+      err.stats = watchlistRepository.getStats(userId);
+      throw err;
+    }
+  }
+
+  const updated = await watchlistRepository.setWatched(id, shouldMarkWatched, userId);
   if (!updated) {
     const err = new Error('Item not found in watchlist');
     err.statusCode = 404;
@@ -305,7 +391,11 @@ async function syncClientBatch({ authKey, userId, clientItems, baseUrl }) {
   for (const item of clientItems) {
     if (!item || !item.id) continue;
     if (!watchlistRepository.getItem(item.id, userId)) {
-      watchlistRepository.addItem(item, userId);
+      const sanitizedItem =
+        item.isWatched && watchlistRepository.isBeforeReleaseDate(item)
+          ? { ...item, isWatched: false, watchedAt: null }
+          : item;
+      watchlistRepository.addItem(sanitizedItem, userId);
       added++;
       if (
         !item.bestQuality ||
@@ -358,7 +448,11 @@ async function importWatchlist({ authKey, userId, items, baseUrl }) {
   let addedCount = 0;
   for (const item of items) {
     if (item && item.id && item.name) {
-      watchlistRepository.addItem(item, userId);
+      const sanitizedItem =
+        item.isWatched && watchlistRepository.isBeforeReleaseDate(item)
+          ? { ...item, isWatched: false, watchedAt: null }
+          : item;
+      watchlistRepository.addItem(sanitizedItem, userId);
       addedCount++;
     }
   }

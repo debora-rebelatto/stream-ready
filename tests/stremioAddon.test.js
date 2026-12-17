@@ -16,10 +16,26 @@ jest.mock('../lib/db', () => ({
 
 const db = require('../lib/db');
 const cinemeta = require('../lib/cinemeta');
-const { getManifest, handleCatalog, handleMeta } = require('../lib/stremioAddon');
+const { getManifest, handleCatalog, handleMeta, clearMetaCache } = require('../lib/stremioAddon');
 
 describe('Stremio Addon Module (lib/stremioAddon.js)', () => {
+  beforeEach(() => {
+    jest.spyOn(cinemeta, 'getMeta').mockResolvedValue({
+      id: 'tt0000000',
+      type: 'movie',
+      name: 'Mock Movie',
+      year: '2024',
+      poster: '',
+      banner: '',
+      genres: [],
+      description: 'Mock movie synopsis from Cinemeta.',
+      imdbRating: '',
+    });
+  });
+
   afterEach(() => {
+    clearMetaCache();
+    jest.restoreAllMocks();
     jest.clearAllMocks();
   });
 
@@ -82,6 +98,10 @@ describe('Stremio Addon Module (lib/stremioAddon.js)', () => {
       expect(result.metas).toHaveLength(1);
       expect(result.metas[0].id).toBe('tt1');
       expect(result.metas[0].name).toContain('Ready Movie');
+      expect(result.metas[0].genres).toContain('🟢 Good Quality');
+      expect(result.metas[0].genres).toContain('1080p FHD');
+      expect(result.metas[0].description).toBe('Mock movie synopsis from Cinemeta.');
+      expect(result.metas[0].description).not.toContain('AVAILABLE IN GOOD QUALITY');
     });
 
     test('deve retornar catálogo completo para watchlist_all (ocultando assistidos)', async () => {
@@ -149,7 +169,11 @@ describe('Stremio Addon Module (lib/stremioAddon.js)', () => {
       expect(res).not.toBeNull();
       expect(res.meta.name).toContain('Inception');
       expect(res.meta.genres).toContain('🟢 Good Quality');
-      expect(res.meta.description).toContain('STATUS: AVAILABLE IN GOOD QUALITY!');
+      expect(res.meta.genres).toContain('1080p FHD');
+      expect(res.meta.genres).toContain('Action');
+      expect(res.meta.description).toBe('Original description');
+      expect(res.meta.description).not.toContain('STATUS:');
+      expect(res.meta.description).not.toContain('NEW RELEASE');
     });
   });
 });

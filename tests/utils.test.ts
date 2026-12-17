@@ -5,12 +5,17 @@ import {
   formatQualityLabel,
   formatCompactQualityLabel,
   formatCompactAudioLabel,
+  formatReleaseDateLabel,
   getMovieComputedStatus,
+  getWatchButtonTooltip,
+  isMovieMarkWatchedBlocked,
 } from '../src/lib/utils';
 import {
   isItemReady,
   isItemNewRelease,
   isItemUnreleased,
+  isBeforeReleaseDate,
+  extractUtcDayString,
   resolveMovieStatus,
   parseTimestampMs,
   isTimestampWithinWindow,
@@ -236,6 +241,112 @@ describe('Frontend Utils (src/lib/utils.ts)', () => {
         isItemUnreleased({ has1080pPlus: false, streamCount: 1, bestQuality: 'CAM / Theater Rip' })
       ).toBe(false);
     });
+
+    test('should treat movies with future releaseDate as unreleased even with CAM or streams', () => {
+      const nowMs = Date.parse('2026-12-17T12:00:00.000Z');
+      expect(
+        isItemUnreleased(
+          {
+            releaseDate: '2026-12-18T00:00:00.000Z',
+            has1080pPlus: false,
+            streamCount: 2,
+            bestQuality: 'CAM / Theater Rip',
+          },
+          nowMs
+        )
+      ).toBe(true);
+    });
+
+    test('should not treat movies with past or today explicit releaseDate as unreleased', () => {
+      const nowMs = Date.parse('2026-12-17T12:00:00.000Z');
+      expect(
+        isItemUnreleased(
+          {
+            releaseDate: '2026-12-17T00:00:00.000Z',
+            has1080pPlus: false,
+            streamCount: 0,
+            bestQuality: 'Unreleased',
+          },
+          nowMs
+        )
+      ).toBe(false);
+      expect(
+        isItemUnreleased(
+          {
+            released: '2024-03-01T00:00:00.000Z',
+            has1080pPlus: false,
+            streamCount: 0,
+            bestQuality: 'Pending',
+          },
+          nowMs
+        )
+      ).toBe(false);
+    });
+  });
+
+  describe('isBeforeReleaseDate & Frontend Watch Blocking Helpers', () => {
+    test('extractUtcDayString parses ISO timestamps and YYYY-MM-DD strings safely', () => {
+      expect(extractUtcDayString('2026-12-18T00:00:00.000Z')).toBe('2026-12-18');
+      expect(extractUtcDayString('2026-12-18')).toBe('2026-12-18');
+      expect(extractUtcDayString('invalid')).toBeNull();
+      expect(extractUtcDayString(null)).toBeNull();
+    });
+
+    test('isBeforeReleaseDate returns true only when current UTC date is before release date', () => {
+      const nowMs = Date.parse('2026-12-17T20:00:00.000Z');
+      expect(isBeforeReleaseDate({ releaseDate: '2026-12-18T00:00:00.000Z' }, nowMs)).toBe(true);
+      expect(isBeforeReleaseDate({ released: '2026-12-18' }, nowMs)).toBe(true);
+      expect(isBeforeReleaseDate({ releaseDate: '2026-12-17T23:30:00.000Z' }, nowMs)).toBe(false);
+      expect(isBeforeReleaseDate({ releaseDate: '2026-12-16' }, nowMs)).toBe(false);
+      expect(isBeforeReleaseDate({ year: '2027' }, nowMs)).toBe(true);
+      expect(isBeforeReleaseDate({ year: '2026' }, nowMs)).toBe(false);
+    });
+
+    test('frontend adapters format release date and determine watch button state accurately', () => {
+      expect(formatReleaseDateLabel('2026-12-18T00:00:00.000Z')).toBe('Dec 18, 2026');
+
+      const blockedItem: WatchlistItem = {
+        id: 'tt21357150',
+        type: 'movie',
+        name: 'Avengers: Doomsday',
+        releaseDate: '2026-12-18T00:00:00.000Z',
+        has1080pPlus: false,
+        streamCount: 0,
+        computed: {
+          status: 'unreleased',
+          isWatched: false,
+          isReady: false,
+          isNewRelease: false,
+          isUnreleased: true,
+          isBeforeReleaseDate: true,
+          canMarkWatched: false,
+          qualityLabel: 'Unreleased',
+          streamsLabel: '0 sources',
+          hasAtmos: false,
+          hasSurround: false,
+          isLosslessAudio: false,
+          audioFormat: '',
+          activeTargetQuality: '1080p',
+          activeTargetAudio: 'any',
+        },
+      };
+
+      expect(isMovieMarkWatchedBlocked(blockedItem)).toBe(true);
+      expect(getWatchButtonTooltip(blockedItem, false, true)).toBe(
+        'Cannot mark as watched before release date (Dec 18, 2026)'
+      );
+
+      const fallbackFutureItem: WatchlistItem = {
+        id: 'tt_future',
+        type: 'movie',
+        name: 'Future Title',
+        releaseDate: '2099-06-15',
+        has1080pPlus: false,
+        streamCount: 0,
+      };
+      expect(isMovieMarkWatchedBlocked(fallbackFutureItem)).toBe(true);
+      expect(getMovieComputedStatus(fallbackFutureItem).canMarkWatched).toBe(false);
+    });
   });
 
   describe('resolveMovieStatus', () => {
@@ -292,6 +403,8 @@ describe('Frontend Utils (src/lib/utils.ts)', () => {
         isReady: true,
         isNewRelease: true,
         isUnreleased: false,
+        isBeforeReleaseDate: false,
+        canMarkWatched: true,
         qualityTier: '4k',
         qualityLabel: '4K UHD',
         streamsLabel: '12 sources',

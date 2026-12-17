@@ -1,3 +1,4 @@
+import db from '../../lib/db';
 import {
   getManifest,
   formatQualityLabel,
@@ -5,6 +6,7 @@ import {
   formatCatalogItem,
   handleCatalog,
   handleMeta,
+  clearMetaCache,
   stremioAddonService,
 } from '../../server/services/stremioAddonService.ts';
 
@@ -21,6 +23,7 @@ describe('Backend StremioAddonService (server/services/stremioAddonService.ts)',
   });
 
   afterEach(() => {
+    clearMetaCache();
     global.fetch = originalFetch;
     jest.restoreAllMocks();
   });
@@ -112,6 +115,109 @@ describe('Backend StremioAddonService (server/services/stremioAddonService.ts)',
     test('handleMeta deve retornar meta para item não existente na watchlist', async () => {
       const res = await handleMeta('movie', 'tt9999999', '');
       expect(res).toBeDefined();
+    });
+
+    test('formatCatalogItem deve manter tags de status/qualidade/áudio e usar a descrição real do filme', () => {
+      const recentReadyItem = {
+        id: 'tt31910099',
+        type: 'movie',
+        name: 'Filipinana',
+        year: '2026',
+        has1080pPlus: true,
+        bestQuality: '1080p FHD',
+        audioFormat: 'DTS-HD MA',
+        streamCount: 15,
+        readyAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+        description: 'Official synopsis for Filipinana.',
+      };
+
+      const formatted = formatCatalogItem(recentReadyItem, '1080p', 'any');
+      expect(formatted.genres).toEqual(['🔥 New Release', '1080p FHD', '🔊 DTS-HD MA']);
+      expect(formatted.description).toBe('Official synopsis for Filipinana.');
+      expect(formatted.description).not.toContain('NEW RELEASE');
+      expect(formatted.description).not.toContain('Detected quality');
+    });
+
+    test('handleCatalog deve buscar e cachear descrição do Cinemeta mantendo as tags', async () => {
+      const item = {
+        id: 'tt31910099',
+        type: 'movie',
+        name: 'Filipinana',
+        year: '2026',
+        has1080pPlus: true,
+        bestQuality: '1080p FHD',
+        audioFormat: 'DTS-HD MA',
+        streamCount: 15,
+        readyAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      };
+
+      jest.spyOn(db, 'ensureUserLoaded').mockResolvedValue({} as any);
+      jest.spyOn(db, 'getSettings').mockReturnValue({ minQuality: '1080p', minAudio: 'any' } as any);
+      jest.spyOn(db, 'getItems').mockReturnValue([item]);
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          meta: {
+            id: 'tt31910099',
+            type: 'movie',
+            name: 'Filipinana',
+            year: '2026',
+            banner: 'https://example.com/banner.jpg',
+            genres: ['Drama'],
+            description: 'A gripping drama from Cinemeta.',
+          },
+        }),
+      });
+
+      const first = await handleCatalog('movie', 'watchlist_ready', {}, 'user_abc');
+      expect(first.metas).toHaveLength(1);
+      expect(first.metas[0].description).toBe('A gripping drama from Cinemeta.');
+      expect(first.metas[0].banner).toBe('https://example.com/banner.jpg');
+      expect(first.metas[0].genres).toEqual(['🔥 New Release', '1080p FHD', '🔊 DTS-HD MA']);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+
+      // Second call uses the in-memory cache without another Cinemeta fetch
+      const second = await handleCatalog('movie', 'watchlist_all', {}, 'user_abc');
+      expect(second.metas[0].description).toBe('A gripping drama from Cinemeta.');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('handleMeta deve exibir somente a descrição do filme mantendo tags de status, qualidade, áudio e gêneros', async () => {
+      const item = {
+        id: 'tt31910099',
+        type: 'movie',
+        name: 'Filipinana',
+        year: '2026',
+        has1080pPlus: true,
+        bestQuality: '1080p FHD',
+        audioFormat: 'DTS-HD MA',
+        streamCount: 15,
+        readyAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      };
+
+      jest.spyOn(db, 'ensureUserMetaItemLoaded').mockResolvedValue({} as any);
+      jest.spyOn(db, 'getItem').mockReturnValue(item as any);
+      jest.spyOn(db, 'getSettings').mockReturnValue({ minQuality: '1080p', minAudio: 'any' } as any);
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          meta: {
+            id: 'tt31910099',
+            type: 'movie',
+            name: 'Filipinana',
+            year: '2026',
+            genres: ['Drama', '1080p FHD'],
+            description: 'A gripping drama from Cinemeta.',
+          },
+        }),
+      });
+
+      const res = await handleMeta('movie', 'tt31910099', 'user_abc');
+      expect(res.meta.description).toBe('A gripping drama from Cinemeta.');
+      expect(res.meta.description).not.toContain('NEW RELEASE');
+      expect(res.meta.genres).toEqual(['🔥 New Release', '1080p FHD', '🔊 DTS-HD MA', 'Drama']);
     });
   });
 

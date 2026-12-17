@@ -24,9 +24,6 @@ export async function searchMovies(query: string): Promise<CinemetaItem[]> {
     if (timeout && typeof timeout.unref === 'function') {
       timeout.unref();
     }
-    if (timeout && typeof timeout.unref === 'function') {
-      timeout.unref();
-    }
 
     const res = await fetch(url, { signal: controller.signal });
 
@@ -40,11 +37,13 @@ export async function searchMovies(query: string): Promise<CinemetaItem[]> {
         type: 'movie',
         name: item.name,
         year: item.year || item.releaseInfo || '',
+        ...(item.released ? { released: String(item.released) } : {}),
         poster: item.poster || '',
         banner: item.banner || item.background || '',
         genres: item.genres || [],
         description: item.description || '',
         imdbRating: item.imdbRating || '',
+        ...(item.released ? { released: String(item.released) } : {}),
       }));
   } catch (err: any) {
     console.error('[Cinemeta] Erro ao buscar filmes:', err.message);
@@ -57,13 +56,17 @@ export async function searchMovies(query: string): Promise<CinemetaItem[]> {
 /**
  * Obtém detalhes completos de um filme no Cinemeta
  */
-export async function getMeta(type: string = 'movie', id: string): Promise<CinemetaDetail | null> {
+export async function getMeta(
+  type: string = 'movie',
+  id: string,
+  timeoutMs: number = 8000
+): Promise<CinemetaDetail | null> {
   const url = `${CINEMETA_URL}/meta/${type}/${id}.json`;
 
   let timeout: NodeJS.Timeout | undefined;
   try {
     const controller = new AbortController();
-    timeout = setTimeout(() => controller.abort(), 8000);
+    timeout = setTimeout(() => controller.abort(), timeoutMs);
     if (timeout && typeof timeout.unref === 'function') {
       timeout.unref();
     }
@@ -92,6 +95,7 @@ export async function getMeta(type: string = 'movie', id: string): Promise<Cinem
       runtime: m.runtime || '',
       director: m.director || [],
       cast: m.cast || [],
+      ...(m.released ? { released: String(m.released) } : {}),
     };
   } catch (err: any) {
     console.error(`[Cinemeta] Erro ao obter meta de ${id}:`, err.message);

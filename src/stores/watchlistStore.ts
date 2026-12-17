@@ -7,6 +7,9 @@ import {
   safeStorage,
   type EventSource,
   resetUser as resetAnalyticsUser,
+  isMovieMarkWatchedBlocked,
+  mergeWatchedItemUpdate,
+  UNRELEASED_WATCHED_ERROR_MESSAGE,
 } from '../utils';
 import { useToastStore } from './toastStore';
 import { useAuthStore } from './authStore';
@@ -339,23 +342,17 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
 
       markWatched: async (id: string, watched: boolean) => {
         const showToast = useToastStore.getState().showToast;
+        const currentItem = get().items.find((i) => i.id === id);
+        if (watched && isMovieMarkWatchedBlocked(currentItem)) {
+          showToast(UNRELEASED_WATCHED_ERROR_MESSAGE, 'error');
+          return;
+        }
         try {
           const res = await watchlistService.setWatched(id, watched);
           if (res.success) {
             trackEvent('movie_watched_toggled', { isWatched: watched, imdbId: id });
             get().setItems(
-              (prev) =>
-                prev.map((i) =>
-                  i.id === id
-                    ? res.item
-                      ? { ...res.item, imdbRating: res.item.imdbRating || i.imdbRating }
-                      : {
-                          ...i,
-                          isWatched: watched,
-                          watchedAt: watched ? new Date().toISOString() : null,
-                        }
-                    : i
-                ),
+              (prev) => mergeWatchedItemUpdate(prev, id, watched, res.item),
               res.stats
             );
             showToast(
@@ -364,7 +361,12 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
                 : 'Movie restored to active watchlist.',
               'success'
             );
+            return;
           }
+          if (res.item) {
+            get().setItems((prev) => mergeWatchedItemUpdate(prev, id, false, res.item), res.stats);
+          }
+          showToast(res.error || 'Failed to update watched status.', 'error');
         } catch {
           showToast('Failed to update watched status.', 'error');
         }

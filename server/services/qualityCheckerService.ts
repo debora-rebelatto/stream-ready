@@ -433,6 +433,8 @@ export async function checkMovieQuality(
 ): Promise<QualityCheckResult> {
   const baseUrl = (process.env.TORRENTIO_URL || 'https://torrentio.strem.fun').replace(/\/+$/, '');
 
+  let resolvedReleased: string | undefined;
+
   if (!movieName || !movieYear) {
     try {
       const meta = await getMeta(type, imdbId);
@@ -442,6 +444,9 @@ export async function checkMovieQuality(
         }
         if (!movieYear && meta.year) {
           movieYear = meta.year;
+        }
+        if (meta.released) {
+          resolvedReleased = meta.released;
         }
       }
     } catch (err: any) {
@@ -483,13 +488,15 @@ export async function checkMovieQuality(
           cleanStreamCount: 0,
           count1080pPlus: 0,
           checkedAt: new Date().toISOString(),
+          ...(resolvedReleased ? { released: resolvedReleased } : {}),
         };
       }
       throw new Error(`Torrentio responded with status ${res.status}`);
     }
 
     const data: any = await res.json();
-    return parseStreams(data.streams || [], movieName, movieYear);
+    const parsed = parseStreams(data.streams || [], movieName, movieYear);
+    return resolvedReleased ? { ...parsed, released: resolvedReleased } : parsed;
   } catch (err: any) {
     console.warn(`[QualityChecker] Warning checking ${imdbId}:`, err.message);
     return {

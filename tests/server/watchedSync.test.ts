@@ -221,4 +221,76 @@ describe('syncWatchedWithStremio & Watchlist Tracking', () => {
     expect(items.find((i) => i.id === 'dlrealdebrid')).toBeUndefined();
     expect(items.find((i) => i.id === 'tt0468569')).toBeDefined();
   });
+
+  test('does NOT mark an unreleased watchlist movie as watched during Stremio sync', async () => {
+    const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await addItem(
+      {
+        id: 'tt21357150',
+        name: 'Avengers: Doomsday',
+        year: '2026',
+        releaseDate: futureDate,
+        isWatched: false,
+        addedAt: '2026-01-01T10:00:00Z',
+      },
+      testUserId
+    );
+
+    getStremioWatchedMovies.mockResolvedValueOnce([
+      {
+        id: 'tt21357150',
+        name: 'Avengers: Doomsday',
+        watchedAt: new Date().toISOString(),
+      },
+    ]);
+
+    const result = await syncWatchedWithStremio('fake_auth_key', testUserId, {
+      trackWatchlistWatched: true,
+      syncPreviouslyWatched: true,
+    });
+
+    expect(result.newlyMarked).toBe(0);
+    const movie = getItems(testUserId).find((i) => i.id === 'tt21357150');
+    expect(movie.isWatched).toBe(false);
+  });
+
+  test('enriches missing releaseDate from Cinemeta during sync and blocks marking unreleased movie', async () => {
+    const { getMeta } = require('../../lib/cinemeta');
+    const futureDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
+    await addItem(
+      {
+        id: 'tt31378509',
+        name: 'Dune: Part Three',
+        year: '2026',
+        isWatched: false,
+        addedAt: '2026-01-01T10:00:00Z',
+      },
+      testUserId
+    );
+
+    getMeta.mockResolvedValueOnce({
+      id: 'tt31378509',
+      name: 'Dune: Part Three',
+      year: '2026',
+      released: futureDate,
+    });
+
+    getStremioWatchedMovies.mockResolvedValueOnce([
+      {
+        id: 'tt31378509',
+        name: 'Dune: Part Three',
+        watchedAt: new Date().toISOString(),
+      },
+    ]);
+
+    const result = await syncWatchedWithStremio('fake_auth_key', testUserId, {
+      trackWatchlistWatched: true,
+      syncPreviouslyWatched: true,
+    });
+
+    expect(result.newlyMarked).toBe(0);
+    const movie = getItems(testUserId).find((i) => i.id === 'tt31378509');
+    expect(movie.isWatched).toBe(false);
+    expect(movie.releaseDate).toBe(futureDate);
+  });
 });

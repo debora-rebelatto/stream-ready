@@ -8,6 +8,8 @@ import {
   RecommendedBanner,
   WatchInStremioButton,
   WatchlistActionButton,
+  WatchlistGrid,
+  MovieCard,
   MovieCardActionButton,
   MOVIE_CARD_ACTION_VARIANTS,
   MOVIE_STATUS_BADGE_MAP,
@@ -16,6 +18,8 @@ import {
   Footer,
   GitHubRepoButton,
 } from '../src/components';
+import type { WatchlistItem } from '../src/models';
+import { useWatchlistStore } from '../src/stores';
 
 describe('UI Reusable Components (Button & Badge)', () => {
   describe('Button Component', () => {
@@ -310,6 +314,117 @@ describe('UI Reusable Components (Button & Badge)', () => {
         React.createElement(RecommendedBanner, { hideAddToWatchlist: true })
       );
       expect(html).not.toContain('Add to Watchlist');
+    });
+  });
+
+  describe('MovieCard Unreleased Watch Guard', () => {
+    afterEach(() => {
+      useWatchlistStore.setState({ currentTab: 'all' });
+    });
+
+    test('hides Mark as Watched button when movie is unreleased or when viewing the Unreleased tab', () => {
+      useWatchlistStore.setState({ currentTab: 'all' });
+      const unreleasedMovie: WatchlistItem = {
+        id: 'tt21357150',
+        type: 'movie',
+        name: 'Avengers: Doomsday',
+        year: '2099',
+        releaseDate: '2099-12-18T00:00:00.000Z',
+        has1080pPlus: false,
+        bestQuality: 'Unreleased',
+        streamCount: 0,
+        isWatched: false,
+        computed: {
+          status: 'unreleased',
+          isWatched: false,
+          isReady: false,
+          isNewRelease: false,
+          isUnreleased: true,
+          isBeforeReleaseDate: true,
+          canMarkWatched: false,
+          qualityLabel: 'Unreleased',
+          streamsLabel: '0 sources',
+          hasAtmos: false,
+          hasSurround: false,
+          isLosslessAudio: false,
+          audioFormat: '',
+          activeTargetQuality: '1080p',
+          activeTargetAudio: 'any',
+        },
+      };
+
+      const unreleasedHtml = renderToString(
+        React.createElement(MovieCard, { item: unreleasedMovie, onDelete: jest.fn() })
+      );
+      expect(unreleasedHtml).not.toContain('aria-label="Mark as watched"');
+      expect(unreleasedHtml).not.toContain('aria-label="Restore movie"');
+      expect(unreleasedHtml).toContain('title="Release date: Dec 18, 2099"');
+
+      const releasedMovie: WatchlistItem = {
+        ...unreleasedMovie,
+        id: 'tt0111161',
+        name: 'The Shawshank Redemption',
+        year: '1994',
+        releaseDate: '1994-10-14T00:00:00.000Z',
+        computed: {
+          ...unreleasedMovie.computed!,
+          status: 'waiting',
+          isUnreleased: false,
+          isBeforeReleaseDate: false,
+          canMarkWatched: true,
+        },
+      };
+
+      const releasedHtml = renderToString(
+        React.createElement(MovieCard, {
+          item: releasedMovie,
+          currentTab: 'all',
+          onDelete: jest.fn(),
+        })
+      );
+      expect(releasedHtml).toContain('aria-label="Mark as watched"');
+
+      // Even if a legacy item has no releaseDate yet, the Unreleased tab never renders the watched button
+      const legacyOnUnreleasedTab: WatchlistItem = {
+        ...unreleasedMovie,
+        id: 'tt9998887',
+        releaseDate: null,
+        computed: {
+          ...unreleasedMovie.computed!,
+          status: 'unreleased',
+          isUnreleased: true,
+          isBeforeReleaseDate: false,
+          canMarkWatched: true,
+        },
+      };
+      const unreleasedTabHtml = renderToString(
+        React.createElement(MovieCard, {
+          item: legacyOnUnreleasedTab,
+          currentTab: 'unreleased',
+          onDelete: jest.fn(),
+        })
+      );
+      expect(unreleasedTabHtml).not.toContain('aria-label="Mark as watched"');
+      expect(unreleasedTabHtml).not.toContain('aria-label="Restore movie"');
+
+      const gridHtml = renderToString(
+        React.createElement(WatchlistGrid, {
+          isLoading: false,
+          itemsCount: 1,
+          sortedCount: 1,
+          paginatedItems: [legacyOnUnreleasedTab],
+          currentTab: 'unreleased',
+          hasActiveFilters: false,
+          onClearFilters: jest.fn(),
+          onDeleteRequest: jest.fn(),
+          currentPage: 1,
+          totalPages: 1,
+          itemsPerPage: 20,
+          onPageChange: jest.fn(),
+          onItemsPerPageChange: jest.fn(),
+        })
+      );
+      expect(gridHtml).not.toContain('aria-label="Mark as watched"');
     });
   });
 });

@@ -1,3 +1,4 @@
+export { AdminDashboardBanner } from './AdminDashboardBanner';
 export { AdminKpiGrid } from './AdminKpiGrid';
 export { AdminUnlockCard } from './AdminUnlockCard';
 export { DailySignupsChart } from './DailySignupsChart';

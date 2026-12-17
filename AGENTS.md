@@ -256,6 +256,10 @@ Whenever using `setTimeout`, `setInterval`, or `AbortController`:
 
 ## 🔒 Security Best Practices
 
-- Sensitive keys (`SUPABASE_KEY`, `ENCRYPTION_KEY`) must never be hardcoded; load them through environment variables or `.env`.
-- Private data backups and local cache files are excluded in `.gitignore`.
-- Authentication tokens stored in URLs or headers must be properly validated and sanitized.
+See [docs/SECURITY_AND_DATABASE.md](docs/SECURITY_AND_DATABASE.md) for the full security architecture, RLS lockdown, and deployment runbooks. Key invariants (enforced via `tests/architecture.test.ts`):
+
+- **Database & Key Hygiene:** Server code must use `SUPABASE_SERVICE_ROLE_KEY` (`anon` / `sb_publishable_` keys are rejected in `lib/db/supabaseClient.js`) and never call full-table `ensureLoaded()` when Supabase is configured.
+- **Session & Token Boundaries:** Browser code under `src/` must never persist `stremioAuthKey` in `localStorage` or send `x-stremio-auth` headers; authentication uses `HttpOnly` signed JWT cookies (`sw_session`) and Stremio addon URLs use opaque HMAC tokens (`st1.<uid>.<sig>`).
+- **Encryption at Rest:** Keep `ENCRYPTION_KEY` (plus `LEGACY_ENCRYPTION_KEY` when rotating keys) loaded via environment variables; never hardcode or commit `.env*` secrets.
+- **Admin Fail-Closed Access:** Admin analytics endpoints require both `user.isAdmin` and step-up verification (`ADMIN_SECRET_KEY` and/or RFC 6238 `ADMIN_TOTP_SECRET` via `sw_admin` cookie).
+- **Cloud-Sync Safety:** Never trigger remote `saveAccountWatchlist` from `localhost` origins or degraded local fallback states (`syncAddonUrlWithAccount`).

@@ -137,12 +137,109 @@ export function getManifest(hostUrl: string = '', userId: string = ''): AddonMan
   };
 }
 
-// todo: check later
-export function formatCatalogItem(
+interface ItemStatusMetadata {
+  statusPrefix: string;
+  genres: string[];
+}
+
+interface CachedCatalogMeta {
+  description: string;
+  banner: string;
+  expiresAt: number;
+}
+
+const CATALOG_META_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const CATALOG_META_CACHE_MAX = 2000;
+const CATALOG_ENRICH_CONCURRENCY = 10;
+const CATALOG_ENRICH_TIMEOUT_MS = 2500;
+const CATALOG_ENRICH_BUDGET_MS = 3500;
+const IMDB_ID_REGEX = /^tt\d+$/i;
+
+const catalogMetaCache = new Map<string, CachedCatalogMeta>();
+
+export function clearMetaCache(): void {
+  catalogMetaCache.clear();
+}
+
+function getCachedCatalogMeta(id: string): CachedCatalogMeta | null {
+  const entry = catalogMetaCache.get(id);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    catalogMetaCache.delete(id);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedCatalogMeta(id: string, description: string, banner: string): void {
+  if (catalogMetaCache.size >= CATALOG_META_CACHE_MAX) {
+    const oldestKey = catalogMetaCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      catalogMetaCache.delete(oldestKey);
+    }
+  }
+  catalogMetaCache.set(id, {
+    description,
+    banner,
+    expiresAt: Date.now() + CATALOG_META_CACHE_TTL_MS,
+  });
+}
+
+async function enrichCatalogItemsWithMetadata(items: any[]): Promise<any[]> {
+  if (!Array.isArray(items) || items.length === 0) return [];
+
+  const missingTargets: Array<{ id: string; type: string }> = [];
+  const seenIds = new Set<string>();
+
+  for (const item of items) {
+    const id = String(item?.id || '');
+    if (!id || item.description || getCachedCatalogMeta(id) || seenIds.has(id)) {
+      continue;
+    }
+    if (!IMDB_ID_REGEX.test(id)) {
+      continue;
+    }
+    seenIds.add(id);
+    missingTargets.push({ id, type: item.type || 'movie' });
+  }
+
+  const startedAt = Date.now();
+  for (let i = 0; i < missingTargets.length; i += CATALOG_ENRICH_CONCURRENCY) {
+    if (Date.now() - startedAt >= CATALOG_ENRICH_BUDGET_MS) {
+      break;
+    }
+    const chunk = missingTargets.slice(i, i + CATALOG_ENRICH_CONCURRENCY);
+    await Promise.allSettled(
+      chunk.map(async ({ id, type }) => {
+        try {
+          const meta = await fetchCinemetaMeta(type, id, CATALOG_ENRICH_TIMEOUT_MS);
+          if (meta) {
+            setCachedCatalogMeta(id, meta.description || '', meta.banner || '');
+          }
+        } catch {
+          // Keep empty description fallback if Cinemeta lookup fails
+        }
+      })
+    );
+  }
+
+  return items.map((item) => {
+    const id = String(item?.id || '');
+    const cached = id ? getCachedCatalogMeta(id) : null;
+    if (!cached) return item;
+    return {
+      ...item,
+      description: item.description || cached.description || '',
+      banner: item.banner || cached.banner || '',
+    };
+  });
+}
+
+function buildItemStatusMetadata(
   item: any,
   minQuality: string = '1080p',
   minAudio: string = 'any'
-) {
+): ItemStatusMetadata {
   const ready = db.isItemReady(item, minQuality, minAudio);
   const unreleased = db.isItemUnreleased(item);
   const isNew = isItemNewRelease(item);
@@ -164,23 +261,21 @@ export function formatCatalogItem(
 
   const displayQuality = unreleased ? 'Unreleased' : formatQualityLabel(item.bestQuality);
   const audioLabel = item.hasAtmos ? 'Dolby Atmos' : item.audioFormat || '';
-  const qualityWithAudio = audioLabel ? `${displayQuality} • ${audioLabel}` : displayQuality;
-
-  let statusDescription: string;
-  if (ready && isNew) {
-    statusDescription = `🔥 NEW RELEASE! Available in good quality within the last 3 months!\nDetected quality: ${qualityWithAudio} (${item.streamCount} sources found).`;
-  } else if (ready) {
-    statusDescription = `✅ AVAILABLE IN GOOD QUALITY! Detected quality: ${qualityWithAudio} (${item.streamCount} sources found).`;
-  } else if (unreleased) {
-    statusDescription = `📅 NOT RELEASED YET. No sources found at the moment.`;
-  } else {
-    statusDescription = `⏳ WAITING FOR GOOD QUALITY RELEASE. Current quality: ${qualityWithAudio} (${item.streamCount} sources).`;
-  }
 
   const genres = [statusBadge, displayQuality];
   if (audioLabel && ready) {
     genres.push(`🔊 ${audioLabel}`);
   }
+
+  return { statusPrefix, genres };
+}
+
+export function formatCatalogItem(
+  item: any,
+  minQuality: string = '1080p',
+  minAudio: string = 'any'
+) {
+  const { statusPrefix, genres } = buildItemStatusMetadata(item, minQuality, minAudio);
 
   return {
     id: item.id,
@@ -191,7 +286,7 @@ export function formatCatalogItem(
     banner: item.banner || '',
     genres,
     releaseInfo: item.year ? String(item.year) : undefined,
-    description: statusDescription,
+    description: item.description || '',
   };
 }
 
@@ -282,7 +377,7 @@ export async function handleCatalog(
   }
 
   const skip = parseInt(extra.skip, 10) || 0;
-  const pageItems = filtered.slice(skip, skip + 100);
+  const pageItems = await enrichCatalogItemsWithMetadata(filtered.slice(skip, skip + 100));
 
   return {
     metas: pageItems.map((item: any) => formatCatalogItem(item, minQuality, minAudio)),
@@ -343,51 +438,20 @@ export async function handleMeta(
   const minAudio = settings?.minAudio || 'any';
 
   const base = cinemetaMeta || watchlistItem;
-  const ready = db.isItemReady(watchlistItem, minQuality, minAudio);
-  const unreleased = db.isItemUnreleased(watchlistItem);
-  const isNew = isItemNewRelease(watchlistItem);
-
-  let statusPrefix = ready ? '🟢 [Ready]' : unreleased ? '📅 [Unreleased]' : '⏳ [Waiting]';
-  let statusBadge = ready
-    ? '🟢 Good Quality'
-    : unreleased
-      ? '📅 Unreleased'
-      : '⏳ Waiting for Quality';
-
-  if (ready && isNew) {
-    statusPrefix = '🔥 [NEW RELEASE]';
-    statusBadge = '🔥 New Release';
-  } else if (watchlistItem.isWatched) {
-    statusPrefix = '👁️ [Watched]';
-    statusBadge = '👁️ Watched';
-  }
-
-  const displayQuality = unreleased ? 'Unreleased' : formatQualityLabel(watchlistItem.bestQuality);
-  const audioLabel = watchlistItem.hasAtmos ? 'Dolby Atmos' : watchlistItem.audioFormat || '';
-  const qualityWithAudio = audioLabel ? `${displayQuality} • ${audioLabel}` : displayQuality;
-
-  let statusDescription: string;
-  if (ready && isNew) {
-    statusDescription = `🔥 NEW RELEASE! Available in good quality within the last 3 months!\nDetected quality: ${qualityWithAudio} (${watchlistItem.streamCount} sources found).`;
-  } else if (ready) {
-    statusDescription = `🟢 STATUS: AVAILABLE IN GOOD QUALITY! (${qualityWithAudio} - ${watchlistItem.streamCount} sources)`;
-  } else if (unreleased) {
-    statusDescription = `📅 STATUS: NOT RELEASED YET (No sources available at the moment)`;
-  } else {
-    statusDescription = `⏳ STATUS: WAITING FOR GOOD QUALITY (Current quality: ${qualityWithAudio})`;
-  }
+  const { statusPrefix, genres: statusTags } = buildItemStatusMetadata(
+    watchlistItem,
+    minQuality,
+    minAudio
+  );
+  const statusTagSet = new Set(statusTags);
 
   const enrichedMeta = {
     ...base,
     id: watchlistItem.id,
     type: watchlistItem.type || type,
     name: `${statusPrefix} ${base.name}`,
-    genres: [
-      statusBadge,
-      displayQuality,
-      ...(base.genres || []).filter((g: string) => g !== statusBadge),
-    ],
-    description: `${statusDescription}\n\n${base.description || ''}`,
+    genres: [...statusTags, ...(base.genres || []).filter((g: string) => !statusTagSet.has(g))],
+    description: base.description || '',
   };
 
   return { meta: enrichedMeta };
@@ -400,6 +464,7 @@ export const stremioAddonService = {
   formatCatalogItem,
   handleCatalog,
   handleMeta,
+  clearMetaCache,
 };
 
 export default stremioAddonService;

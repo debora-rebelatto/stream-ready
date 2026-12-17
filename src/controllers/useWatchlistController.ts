@@ -16,6 +16,9 @@ import {
   resetUser as resetAnalyticsUser,
   safeStorage,
   type EventSource,
+  isMovieMarkWatchedBlocked,
+  mergeWatchedItemUpdate,
+  UNRELEASED_WATCHED_ERROR_MESSAGE,
 } from '../utils';
 
 const EMPTY_STATS: WatchlistStats = {
@@ -338,23 +341,16 @@ export function useWatchlistController({
   };
 
   const markWatched = async (id: string, watched: boolean) => {
+    const currentItem = items.find((i) => i.id === id);
+    if (watched && isMovieMarkWatchedBlocked(currentItem)) {
+      showToast(UNRELEASED_WATCHED_ERROR_MESSAGE, 'error');
+      return;
+    }
     try {
       const res = await watchlistService.setWatched(id, watched);
       if (res.success) {
         trackEvent('movie_watched_toggled', { isWatched: watched, imdbId: id });
-        setItems((prev) =>
-          prev.map((i) =>
-            i.id === id
-              ? res.item
-                ? { ...res.item, imdbRating: res.item.imdbRating || i.imdbRating }
-                : {
-                    ...i,
-                    isWatched: watched,
-                    watchedAt: watched ? new Date().toISOString() : null,
-                  }
-              : i
-          )
-        );
+        setItems((prev) => mergeWatchedItemUpdate(prev, id, watched, res.item));
         if (res.stats) {
           setStats(res.stats);
         }
@@ -362,7 +358,15 @@ export function useWatchlistController({
           watched ? 'Movie moved to Watched History.' : 'Movie restored to active watchlist.',
           'success'
         );
+        return;
       }
+      if (res.item) {
+        setItems((prev) => mergeWatchedItemUpdate(prev, id, false, res.item));
+      }
+      if (res.stats) {
+        setStats(res.stats);
+      }
+      showToast(res.error || 'Failed to update watched status.', 'error');
     } catch {
       showToast('Failed to update watched status.', 'error');
     }

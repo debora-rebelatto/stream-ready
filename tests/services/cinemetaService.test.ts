@@ -145,6 +145,24 @@ describe('cinemetaService', () => {
       });
     });
 
+    test('deve preservar o campo released quando retornado pelo Cinemeta', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          meta: {
+            id: 'tt21357150',
+            type: 'movie',
+            name: 'Avengers: Doomsday',
+            year: '2026',
+            released: '2026-12-18T00:00:00.000Z',
+          },
+        }),
+      });
+
+      const meta = await cinemetaService.getMeta('movie', 'tt21357150');
+      expect(meta?.released).toBe('2026-12-18T00:00:00.000Z');
+    });
+
     test('deve retornar null se resposta não for ok', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: false,

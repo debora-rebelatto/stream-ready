@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { adminService } from '../src/services/adminService';
 import {
+  AdminDashboardBanner,
   AdminKpiGrid,
   DailySignupsChart,
   DailyMoviesAddedChart,
@@ -80,6 +81,56 @@ describe('Admin Analytics Dashboard Components', () => {
     ],
     generatedAt: '2026-11-17T18:00:00Z',
   };
+
+  test('AdminDashboardBanner renders a single consolidated banner for both locked and unlocked states', () => {
+    const onOpenAdmin = jest.fn();
+    const onOpenDesignSystem = jest.fn();
+
+    const lockedHtml = renderToStaticMarkup(
+      React.createElement(AdminDashboardBanner, {
+        isUnlocked: false,
+        kpis: mockAnalyticsData.kpis,
+        onOpenAdmin,
+        onOpenDesignSystem,
+      })
+    );
+    expect(lockedHtml).toContain('Admin Analytics &amp; Service Adoption');
+    expect(lockedHtml).toContain('Design System');
+    expect(lockedHtml).toContain('Unlock Admin Analytics');
+    expect(lockedHtml).not.toContain('Open Admin Dashboard');
+    expect(lockedHtml).not.toContain('Total Users');
+    // Only one rounded-2xl banner card is rendered (no duplicate stacked banner)
+    expect(lockedHtml.match(/rounded-2xl/g)).toHaveLength(1);
+    expect(lockedHtml.match(/Admin Analytics &amp; Service Adoption/g)).toHaveLength(1);
+
+    const unlockedNoKpisHtml = renderToStaticMarkup(
+      React.createElement(AdminDashboardBanner, {
+        isUnlocked: true,
+        kpis: null,
+        onOpenAdmin,
+        onOpenDesignSystem,
+      })
+    );
+    expect(unlockedNoKpisHtml.match(/rounded-2xl/g)).toHaveLength(1);
+    expect(unlockedNoKpisHtml).toContain('Open Admin Dashboard');
+    expect(unlockedNoKpisHtml).not.toContain('Unlock Admin Analytics');
+
+    const unlockedHtml = renderToStaticMarkup(
+      React.createElement(AdminDashboardBanner, {
+        isUnlocked: true,
+        kpis: mockAnalyticsData.kpis,
+        onOpenAdmin,
+        onOpenDesignSystem,
+      })
+    );
+    expect(unlockedHtml).toContain('Admin Analytics &amp; Service Adoption');
+    expect(unlockedHtml).toContain('Design System');
+    expect(unlockedHtml).toContain('Open Admin Dashboard');
+    expect(unlockedHtml).not.toContain('Unlock Admin Analytics');
+    expect(unlockedHtml).toContain('Total Users');
+    // 1 banner card + 6 KPI StatCards
+    expect(unlockedHtml.match(/rounded-2xl/g)).toHaveLength(7);
+  });
 
   test('AdminKpiGrid instantiates and renders KPI values', () => {
     const el = React.createElement(AdminKpiGrid, { kpis: mockAnalyticsData.kpis });
