@@ -40,11 +40,13 @@ export async function searchMovies(query: string): Promise<CinemetaItem[]> {
         type: 'movie',
         name: item.name,
         year: item.year || item.releaseInfo || '',
+        ...(item.released ? { released: String(item.released) } : {}),
         poster: item.poster || '',
         banner: item.banner || item.background || '',
         genres: item.genres || [],
         description: item.description || '',
         imdbRating: item.imdbRating || '',
+        ...(item.released ? { released: String(item.released) } : {}),
       }));
   } catch (err: any) {
     console.error('[Cinemeta] Erro ao buscar filmes:', err.message);
@@ -92,6 +94,7 @@ export async function getMeta(type: string = 'movie', id: string): Promise<Cinem
       runtime: m.runtime || '',
       director: m.director || [],
       cast: m.cast || [],
+      ...(m.released ? { released: String(m.released) } : {}),
     };
   } catch (err: any) {
     console.error(`[Cinemeta] Erro ao obter meta de ${id}:`, err.message);

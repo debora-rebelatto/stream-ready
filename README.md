@@ -41,7 +41,7 @@ When browsing upcoming or recently released films in Stremio, movies often only 
 - **🔄 Watched Movies Synchronization:** Automatically detect movies you already watched inside Stremio and keep your watchlist clutter-free.
 - **🎯 Quality Target Preferences:** Configure whether your threshold is 1080p Full HD or 4K Ultra HD.
 - **💾 Backup & Restore:** Export your entire watchlist as a portable JSON file and restore it anytime.
-- **🔒 Privacy First:** Stremio auth tokens are encrypted end-to-end. Your password is never stored or visible to the server.
+- **🔒 Security & Privacy First:** Stremio auth keys are encrypted at rest with AES-256-GCM, browser sessions use `HttpOnly` JWT cookies, addon URLs use opaque HMAC tokens, and Supabase tables enforce `service_role`-only RLS. See [docs/SECURITY_AND_DATABASE.md](docs/SECURITY_AND_DATABASE.md).
 
 ---
 

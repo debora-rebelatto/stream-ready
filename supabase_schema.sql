@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS public.watchlist_items (
   last_checked TIMESTAMPTZ,
   ready_at TIMESTAMPTZ,
   notified_at TIMESTAMPTZ,
+  release_date TEXT,
   is_watched BOOLEAN NOT NULL DEFAULT FALSE,
   watched_at TIMESTAMPTZ,
   custom_lists JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -111,6 +112,7 @@ ALTER TABLE public.watchlist_users
 ALTER TABLE public.watchlist_items
   ADD COLUMN IF NOT EXISTS ready_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS release_date TEXT,
   ADD COLUMN IF NOT EXISTS is_watched BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS watched_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS custom_lists JSONB NOT NULL DEFAULT '[]'::jsonb;

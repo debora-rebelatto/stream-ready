@@ -1,9 +1,7 @@
 import React from 'react';
-import { Shield, Palette, Lock } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { useDashboardController } from '../controllers/useDashboardController';
 import {
-  Button,
   Navbar,
   Hero,
   OnboardingCallout,
@@ -22,7 +20,7 @@ import {
   QrCodeModal,
   FirstTimeSetupModal,
   NotificationsAnnouncementModal,
-  AdminKpiGrid,
+  AdminDashboardBanner,
 } from '../components';
 import { SettingsPageView } from './SettingsPageView';
 import { AdminDashboardView } from './AdminDashboardView';
@@ -163,72 +161,14 @@ export const UserDashboardView: React.FC = () => {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {user?.isAdmin && (
-          <div className="mb-6 space-y-4">
-            <div className="p-4 rounded-2xl bg-[#0e1015] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/25 text-amber-300 shrink-0">
-                  <Shield size={18} aria-hidden="true" />
-                </div>
-                <div>
-                  <span className="text-xs font-semibold text-[#f4f1ea] block">
-                    Admin Analytics &amp; Service Adoption
-                  </span>
-                  <span className="text-[11px] text-[#9e9b93]">
-                    Track conversion funnels, active retention, and platform health.
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    navigate({ to: '/design-system' });
-                  }}
-                  icon={<Palette size={14} className="text-[#9e9b93]" />}
-                  className="w-full sm:w-auto font-medium bg-transparent hover:bg-white/[0.06] border-white/12 text-[#d6d3cb] hover:text-[#f4f1ea]"
-                >
-                  Design System
-                </Button>
-                <button
-                  type="button"
-                  onClick={handleOpenAdmin}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#f4f1ea] hover:bg-white text-[#08090c] text-xs font-semibold active:scale-[0.97] transition-[transform,background-color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                >
-                  <Shield size={13} aria-hidden="true" />
-                  <span>Open Admin Dashboard</span>
-                </button>
-              </div>
-            </div>
-
-            {isAdminUnlocked ? (
-              adminKpis && <AdminKpiGrid kpis={adminKpis} />
-            ) : (
-              <div className="p-4 rounded-2xl bg-[#0e1015] border border-amber-400/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/25 text-amber-300 shrink-0">
-                    <Lock size={16} aria-hidden="true" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-semibold text-[#f4f1ea] block">
-                      Unlock Admin Analytics
-                    </span>
-                    <span className="text-[11px] text-[#9e9b93]">
-                      Verify your admin passphrase or authenticator code to display live KPIs here.
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleOpenAdmin}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 text-xs font-semibold transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                >
-                  <Lock size={13} aria-hidden="true" />
-                  <span>Unlock Admin Analytics</span>
-                </button>
-              </div>
-            )}
-          </div>
+          <AdminDashboardBanner
+            isUnlocked={isAdminUnlocked}
+            kpis={adminKpis}
+            onOpenAdmin={handleOpenAdmin}
+            onOpenDesignSystem={() => {
+              navigate({ to: '/design-system' });
+            }}
+          />
         )}
         <Hero onOpenSettings={handleOpenSettings} onDismiss={() => setIsBetaNoticeVisible(false)} />
         {!isSetupWizardOpen && <OnboardingCallout />}

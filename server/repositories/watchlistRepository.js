@@ -12,6 +12,7 @@ const watchlistRepository = {
   syncWatchedWithStremio: (authKey, userId, options) =>
     db.syncWatchedWithStremio(authKey, userId, options),
   getStats: (userId) => db.getStats(userId),
+  isBeforeReleaseDate: (item, nowMs) => db.isBeforeReleaseDate(item, nowMs),
   isItemReady: (item, globalMinQuality, globalMinAudio) =>
     db.isItemReady(item, globalMinQuality, globalMinAudio),
   isItemUnreleased: (item) => db.isItemUnreleased(item),

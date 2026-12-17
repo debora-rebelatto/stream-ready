@@ -18,6 +18,9 @@ function buildQualityPatch(quality, options = {}) {
     patch.count1080pPlus = Number(quality?.count1080pPlus || 0);
     patch.checkError = quality?.error || null;
   }
+  if (quality?.released || quality?.releaseDate) {
+    patch.releaseDate = quality.released || quality.releaseDate;
+  }
 
   return patch;
 }

@@ -8,6 +8,7 @@ export interface CinemetaItem {
   genres: string[];
   description: string;
   imdbRating: string;
+  released?: string;
 }
 
 export interface CinemetaDetail extends CinemetaItem {
@@ -49,6 +50,7 @@ export interface ParsedStreams {
   cleanStreamCount: number;
   count1080pPlus: number;
   checkedAt: string;
+  released?: string;
   error?: string;
 }
 
