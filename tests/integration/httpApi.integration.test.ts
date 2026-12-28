@@ -144,6 +144,8 @@ describe('HTTP Integration Suite (Real Express Server)', () => {
       const res = await request(baseUrl, 'GET', '/health');
       expect(res.status).toBe(200);
       expect(res.json.status).toBe('ok');
+      expect(typeof res.json.uptime).toBe('number');
+      expect(typeof res.json.timestamp).toBe('string');
       expect(res.json.release).toMatchObject({
         slot: 'green',
         version: 'v1.0.0-int',
