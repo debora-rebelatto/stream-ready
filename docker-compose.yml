@@ -1,0 +1,26 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: stream-ready:local-prod
+    container_name: stream-ready-local-prod
+    ports:
+      - "${PORT:-7000}:7000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 7000
+      RELEASE_SLOT: ${RELEASE_SLOT:-blue}
+      RELEASE_VERSION: ${RELEASE_VERSION:-local-prod}
+      CANARY_PERCENT: ${CANARY_PERCENT:-0}
+      APP_URL: ${APP_URL:-http://localhost:7000}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
