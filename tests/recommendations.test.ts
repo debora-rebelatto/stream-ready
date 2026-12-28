@@ -10,8 +10,8 @@ describe('recommendations library', () => {
     const readyCount = list.filter((m) => m.isReady).length;
     const unreleasedCount = list.filter((m) => !m.isReady).length;
 
-    expect(readyCount).toBe(3);
-    expect(unreleasedCount).toBe(3);
+    expect(readyCount).toBe(2);
+    expect(unreleasedCount).toBe(4);
 
     // Each movie should have necessary fields
     for (const movie of list) {
@@ -105,6 +105,31 @@ describe('recommendations library', () => {
     const primetime = list.find((m) => m.id === 'tt34206385');
     expect(primetime).toBeDefined();
     expect(primetime?.isInWatchlist).toBe(false);
+  });
+
+  test('keeps hero badge aligned with card when watchlist item has 1080p but isReady is false', () => {
+    const userItems: WatchlistItem[] = [
+      enrichWatchlistItem(
+        {
+          id: 'tt34384661', // Godzilla Minus Zero
+          name: 'Godzilla Minus Zero',
+          has1080pPlus: true,
+          bestQuality: '1080p FHD',
+          streamCount: 5,
+          type: 'movie',
+          isWatched: false,
+        },
+        '4k'
+      ),
+    ];
+
+    const list = buildRecommendedList(userItems, '4k', 6);
+    const godzilla = list.find((m) => m.id === 'tt34384661');
+    expect(godzilla).toBeDefined();
+    expect(godzilla?.isInWatchlist).toBe(true);
+    expect(godzilla?.isReady).toBe(false);
+    expect(godzilla?.category).toBe('in_theaters');
+    expect(godzilla?.qualityBadge).toBe('1080p FHD');
   });
 
   test('respects maxTotal parameter', () => {
