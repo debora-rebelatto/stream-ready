@@ -7,7 +7,6 @@ import type {
   SearchMovieResult,
   CustomList,
   CuratedList,
-  TopMovieMetric,
   NotificationChannel,
   NotificationPreferences,
   NotificationStatusResponse,
@@ -178,20 +177,20 @@ export const api = {
     return res.json();
   },
 
-  async getTopMovies(limit: number = 3): Promise<TopMovieMetric[]> {
-    try {
-      const res = await apiFetch(`/api/top-movies?limit=${limit}`);
-      const data = await safeJsonParse(res, 'Failed to fetch top movies');
-      return Array.isArray(data?.movies) ? data.movies : [];
-    } catch (err) {
-      console.warn('Failed to fetch top movies:', err);
-      return [];
-    }
+  async getPopularReleases(): Promise<{
+    success: boolean;
+    items: WatchlistItem[];
+    stats: WatchlistStats;
+    lastSyncedAt: string | null;
+  }> {
+    const res = await apiFetch('/api/popular-releases');
+    return res.json();
   },
 
   async addItem(
     id: string,
-    type: string = 'movie'
+    type: string = 'movie',
+    customLists?: string[]
   ): Promise<{
     success: boolean;
     item: WatchlistItem;
@@ -201,7 +200,11 @@ export const api = {
   }> {
     const res = await apiFetch('/api/items', {
       method: 'POST',
-      body: JSON.stringify({ id, type }),
+      body: JSON.stringify({
+        id,
+        type,
+        ...(Array.isArray(customLists) ? { customLists } : {}),
+      }),
     });
     return res.json();
   },
@@ -245,19 +248,6 @@ export const api = {
     stats?: WatchlistStats;
   }> {
     const res = await apiFetch(`/api/check/${id}`, { method: 'POST' });
-    return res.json();
-  },
-
-  async recheckAll(forceAll = false): Promise<{
-    success: boolean;
-    checkedCount: number;
-    newlyReady: number;
-    stats: WatchlistStats;
-  }> {
-    const res = await apiFetch('/api/check-all', {
-      method: 'POST',
-      body: JSON.stringify({ forceAll }),
-    });
     return res.json();
   },
 

@@ -1,7 +1,7 @@
 import { api } from '../utils';
 import { cinemetaService } from './cinemetaService';
 import { customListService } from './customListService';
-import type { WatchlistItem, WatchlistStats, SearchMovieResult, TopMovieMetric } from '../models';
+import type { WatchlistItem, WatchlistStats, SearchMovieResult } from '../models';
 
 export const watchlistService = {
   /**
@@ -31,17 +31,19 @@ export const watchlistService = {
   },
 
   /**
-   * Fetch top community movies added to watchlists
+   * Fetch 90-day tracked popular new releases enriched for the signed-in user
    */
-  async getTopMovies(limit: number = 3): Promise<TopMovieMetric[]> {
-    return api.getTopMovies(limit);
+  async getPopularReleases() {
+    return api.getPopularReleases();
   },
 
   /**
-   * Add a movie to user watchlist
+   * Add a movie to user watchlist (optionally linking custom lists atomically)
    */
-  async addItem(id: string, type: string = 'movie') {
-    return api.addItem(id, type);
+  async addItem(id: string, type: string = 'movie', customLists?: string[]) {
+    return customLists !== undefined
+      ? api.addItem(id, type, customLists)
+      : api.addItem(id, type);
   },
 
   /**
@@ -70,13 +72,6 @@ export const watchlistService = {
    */
   async recheckItem(id: string) {
     return api.recheckSingle(id);
-  },
-
-  /**
-   * Recheck all pending movies
-   */
-  async recheckAll(forceAll = false) {
-    return api.recheckAll(forceAll);
   },
 
   /**

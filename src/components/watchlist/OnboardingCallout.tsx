@@ -2,13 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles, Plus, X, Film, Tv } from 'lucide-react';
 import { CURATED_RECOMMENDED_MOVIES, trackEvent, safeStorage } from '../../utils';
 import { useWatchlist, useToast } from '../../context/useAppContext';
+import { usePopularReleasesStore } from '../../stores';
 import { Button, Spinner } from '../common';
 
 export const ONBOARDING_DISMISS_KEY = 'stremio_onboarding_dismissed';
 const COOLDOWN_DAYS_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export const OnboardingCallout: React.FC = () => {
-  const { items: watchlistItems, addItem } = useWatchlist();
+  const {
+    items: watchlistItems,
+    isLoading: isWatchlistLoading,
+    isWatchlistHydrated,
+    addItem,
+  } = useWatchlist();
+  const dashboardMode = usePopularReleasesStore((s) => s.dashboardMode);
   const { showToast } = useToast();
 
   const [isDismissed, setIsDismissed] = useState<boolean>(() => {
@@ -33,15 +40,22 @@ export const OnboardingCallout: React.FC = () => {
     return CURATED_RECOMMENDED_MOVIES.slice(0, 3);
   }, []);
 
-  // Track impression once when rendered to an empty-watchlist user
+  const shouldRenderCallout =
+    dashboardMode === 'watchlist' &&
+    isWatchlistHydrated &&
+    !isWatchlistLoading &&
+    (watchlistItems.length === 0 || isBatchAdding) &&
+    !isDismissed;
+
+  // Track impression once when actually rendered to a hydrated empty-watchlist user
   useEffect(() => {
-    if (watchlistItems.length === 0 && !isDismissed) {
+    if (shouldRenderCallout && watchlistItems.length === 0) {
       trackEvent('onboarding_viewed', { watchlistCount: 0 });
     }
-  }, [watchlistItems.length, isDismissed]);
+  }, [shouldRenderCallout, watchlistItems.length]);
 
-  // Don't render if user already has movies in their watchlist (unless batch-add is still in progress) or dismissed the callout
-  if ((watchlistItems.length > 0 && !isBatchAdding) || isDismissed) {
+  // Wait for initial watchlist hydration and hide in Popular mode or when user already has movies / dismissed
+  if (!shouldRenderCallout) {
     return null;
   }
 

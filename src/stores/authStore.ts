@@ -47,6 +47,12 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     try {
       const res = await authService.getStatus();
       if (res.loggedIn && res.user) {
+        const currentUser = get().user;
+        const nextKey = res.user.id || res.user.email;
+        const prevKey = currentUser ? currentUser.id || currentUser.email : null;
+        if (prevKey !== nextKey) {
+          useWatchlistStore.getState().clearWatchlistState();
+        }
         identifyUser(res.user);
         set({ user: res.user });
 
@@ -90,6 +96,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         if (currentUser && currentUser.id !== res.user.id) {
           resetUser();
         }
+        useWatchlistStore.getState().clearWatchlistState();
         authService.clearAuth();
         identifyUser(res.user);
         set({ user: res.user });
@@ -122,6 +129,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         if (currentUser && currentUser.id !== res.user.id) {
           resetUser();
         }
+        useWatchlistStore.getState().clearWatchlistState();
         authService.clearAuth();
         identifyUser(res.user);
         set({ user: res.user });

@@ -6,10 +6,10 @@ import {
   Hero,
   OnboardingCallout,
   RecommendedBanner,
-  TopThreeMoviesCard,
   SearchSection,
   FeaturePollCard,
   CustomListPills,
+  DashboardModeSwitcher,
   DashboardFilterToolbar,
   WatchlistGrid,
   Footer,
@@ -31,13 +31,19 @@ export const UserDashboardView: React.FC = () => {
     user,
     items,
     stats,
-    currentTab,
+    activeTab,
+    activeStats,
+    popularStats,
+    dashboardMode,
+    handleSwitchDashboardMode,
+    isLoadingPopular,
+    addingPopularIds,
+    handleQuickAddPopular,
+    handleTogglePopularList,
     customLists,
     activeCustomListId,
     setActiveCustomListId,
     isWatchlistLoading,
-    isCheckingAll,
-    recheckAll,
     isInstallGuideOpen,
     setIsInstallGuideOpen,
     currentView,
@@ -77,10 +83,6 @@ export const UserDashboardView: React.FC = () => {
     hasActiveFilters,
     clearFilters,
     activeList,
-    topMovies,
-    isAddingTopMovieId,
-    handleQuickAddTopMovie,
-    userMovieIdSet,
     adminKpis,
     isAdminUnlocked,
     isSetupWizardOpen,
@@ -173,17 +175,6 @@ export const UserDashboardView: React.FC = () => {
         <Hero onOpenSettings={handleOpenSettings} onDismiss={() => setIsBetaNoticeVisible(false)} />
         {!isSetupWizardOpen && <OnboardingCallout />}
         <RecommendedBanner />
-        {topMovies && topMovies.length > 0 && (
-          <div className="mb-6">
-            <TopThreeMoviesCard
-              movies={topMovies}
-              onAddMovie={handleQuickAddTopMovie}
-              userMovieIds={userMovieIdSet}
-              isAddingId={isAddingTopMovieId}
-              isAdmin={user?.isAdmin}
-            />
-          </div>
-        )}
         <SearchSection />
         {!isBetaNoticeVisible && (
           <FeaturePollCard
@@ -193,52 +184,113 @@ export const UserDashboardView: React.FC = () => {
           />
         )}
 
-        <CustomListPills
-          items={items}
-          customLists={customLists}
-          activeCustomListId={activeCustomListId}
-          setActiveCustomListId={setActiveCustomListId}
-          activeList={activeList}
-          filteredCount={sorted.length}
-          onOpenStandardLists={() => {
-            setManageListsTab('standard');
-            setIsManageListsOpen(true);
-          }}
-          onOpenCustomLists={() => {
+        <DashboardModeSwitcher
+          mode={dashboardMode}
+          onModeChange={handleSwitchDashboardMode}
+          popularReadyCount={popularStats.ready}
+          popularTotalCount={popularStats.total}
+          watchlistTotalCount={stats.total}
+          watchlistReadyCount={stats.ready}
+          onOpenLists={() => {
             setManageListsTab('custom');
             setIsManageListsOpen(true);
           }}
         />
 
-        <DashboardFilterToolbar
-          listTopRef={listTopRef}
-          currentTab={currentTab}
-          stats={stats}
-          onTabChange={handleTabChange}
-          isCheckingAll={isCheckingAll}
-          onRecheckAll={recheckAll}
-          filters={filters}
-          onFilterChange={updateFilter}
-          hasActiveFilters={hasActiveFilters}
-          onClearFilters={clearFilters}
-          totalCount={sorted.length}
-        />
+        {dashboardMode === 'popular' ? (
+          <>
+            <DashboardFilterToolbar
+              listTopRef={listTopRef}
+              mode="popular"
+              currentTab={activeTab}
+              stats={activeStats}
+              onTabChange={handleTabChange}
+              filters={filters}
+              onFilterChange={updateFilter}
+              hasActiveFilters={hasActiveFilters}
+              onClearFilters={clearFilters}
+              totalCount={sorted.length}
+            />
 
-        <WatchlistGrid
-          isLoading={isWatchlistLoading}
-          itemsCount={items.length}
-          sortedCount={sorted.length}
-          paginatedItems={paginatedItems}
-          currentTab={currentTab}
-          hasActiveFilters={hasActiveFilters}
-          onClearFilters={clearFilters}
-          onDeleteRequest={handleDeleteRequest}
-          currentPage={currentPage}
-          totalPages={totalPages}
-          itemsPerPage={itemsPerPage}
-          onPageChange={handlePageChange}
-          onItemsPerPageChange={setItemsPerPage}
-        />
+            <WatchlistGrid
+              isLoading={isLoadingPopular}
+              itemsCount={popularStats.total}
+              sortedCount={sorted.length}
+              paginatedItems={paginatedItems}
+              currentTab={activeTab}
+              cardMode="popular"
+              addingIds={addingPopularIds}
+              onQuickAdd={handleQuickAddPopular}
+              onToggleListOverride={handleTogglePopularList}
+              onOpenWatchlist={() => handleSwitchDashboardMode('watchlist')}
+              onOpenManageLists={() => {
+                setManageListsTab('custom');
+                setIsManageListsOpen(true);
+              }}
+              hasActiveFilters={hasActiveFilters}
+              onClearFilters={clearFilters}
+              onDeleteRequest={handleDeleteRequest}
+              currentPage={currentPage}
+              totalPages={totalPages}
+              itemsPerPage={itemsPerPage}
+              onPageChange={handlePageChange}
+              onItemsPerPageChange={setItemsPerPage}
+            />
+          </>
+        ) : (
+          <>
+            <CustomListPills
+              items={items}
+              customLists={customLists}
+              activeCustomListId={activeCustomListId}
+              setActiveCustomListId={setActiveCustomListId}
+              activeList={activeList}
+              filteredCount={sorted.length}
+              onOpenStandardLists={() => {
+                setManageListsTab('standard');
+                setIsManageListsOpen(true);
+              }}
+              onOpenCustomLists={() => {
+                setManageListsTab('custom');
+                setIsManageListsOpen(true);
+              }}
+            />
+
+            <DashboardFilterToolbar
+              listTopRef={listTopRef}
+              mode="watchlist"
+              currentTab={activeTab}
+              stats={activeStats}
+              onTabChange={handleTabChange}
+              filters={filters}
+              onFilterChange={updateFilter}
+              hasActiveFilters={hasActiveFilters}
+              onClearFilters={clearFilters}
+              totalCount={sorted.length}
+            />
+
+            <WatchlistGrid
+              isLoading={isWatchlistLoading}
+              itemsCount={items.length}
+              sortedCount={sorted.length}
+              paginatedItems={paginatedItems}
+              currentTab={activeTab}
+              cardMode="watchlist"
+              onOpenManageLists={() => {
+                setManageListsTab('custom');
+                setIsManageListsOpen(true);
+              }}
+              hasActiveFilters={hasActiveFilters}
+              onClearFilters={clearFilters}
+              onDeleteRequest={handleDeleteRequest}
+              currentPage={currentPage}
+              totalPages={totalPages}
+              itemsPerPage={itemsPerPage}
+              onPageChange={handlePageChange}
+              onItemsPerPageChange={setItemsPerPage}
+            />
+          </>
+        )}
       </main>
 
       <InstallGuideModal

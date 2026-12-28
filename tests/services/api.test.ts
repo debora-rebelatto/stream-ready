@@ -215,7 +215,7 @@ describe('API Client (src/lib/api.ts)', () => {
       );
     });
 
-    test('syncWatchedFromStremio, recheckSingle, recheckAll', async () => {
+    test('syncWatchedFromStremio and recheckSingle', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         json: async () => ({ success: true }),
       });
@@ -225,14 +225,6 @@ describe('API Client (src/lib/api.ts)', () => {
 
       await api.recheckSingle('tt123');
       expect(global.fetch).toHaveBeenCalledWith('/api/check/tt123', expect.any(Object));
-
-      await api.recheckAll(true);
-      expect(global.fetch).toHaveBeenCalledWith(
-        '/api/check-all',
-        expect.objectContaining({
-          body: JSON.stringify({ forceAll: true }),
-        })
-      );
     });
 
     test('getSettings e saveSettings', async () => {

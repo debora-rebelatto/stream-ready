@@ -66,7 +66,7 @@ export interface WatchlistStoreState {
   stats: WatchlistStats;
   currentTab: 'all' | 'ready' | 'pending' | 'unreleased' | 'watched';
   isLoadingList: boolean;
-  isCheckingAll: boolean;
+  loadedForUserId: string | null;
   isSyncingWatched: boolean;
 
   setCurrentTab: (tab: 'all' | 'ready' | 'pending' | 'unreleased' | 'watched') => void;
@@ -83,10 +83,9 @@ export interface WatchlistStoreState {
   ) => void;
   updateItemLists: (itemId: string, listIds: string[]) => void;
   refreshWatchlist: () => Promise<void>;
-  addItem: (id: string, source?: EventSource) => Promise<boolean>;
+  addItem: (id: string, source?: EventSource, customLists?: string[]) => Promise<boolean>;
   removeItem: (id: string, name: string) => Promise<boolean>;
   recheckItem: (id: string) => Promise<void>;
-  recheckAll: () => Promise<void>;
   markWatched: (id: string, watched: boolean) => Promise<void>;
   syncWatchedFromStremio: () => Promise<void>;
 }
@@ -98,7 +97,7 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
       stats: EMPTY_STATS,
       currentTab: 'all',
       isLoadingList: false,
-      isCheckingAll: false,
+      loadedForUserId: null,
       isSyncingWatched: false,
 
       setCurrentTab: (tab) => {
@@ -125,7 +124,7 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
       },
 
       clearWatchlistState: () => {
-        set({ items: [], stats: EMPTY_STATS });
+        set({ items: [], stats: EMPTY_STATS, isLoadingList: false, loadedForUserId: null });
       },
 
       updateItemsAfterListDeletion: (
@@ -173,10 +172,11 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
         const showToast = useToastStore.getState().showToast;
 
         if (!user) {
-          set({ items: [], stats: EMPTY_STATS });
+          set({ items: [], stats: EMPTY_STATS, isLoadingList: false, loadedForUserId: null });
           return;
         }
 
+        const userKey = user.id || user.email;
         set({ isLoadingList: true });
         try {
           const res = await watchlistService.getWatchlist();
@@ -226,16 +226,25 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
         } catch {
           showToast('Error loading watchlist items.', 'error');
         } finally {
-          set({ isLoadingList: false });
+          const activeUser = useAuthStore.getState().user;
+          const activeKey = activeUser ? activeUser.id || activeUser.email : null;
+          set({
+            isLoadingList: false,
+            loadedForUserId: activeKey === userKey ? userKey : get().loadedForUserId,
+          });
         }
       },
 
-      addItem: async (id: string, source: EventSource = 'manual'): Promise<boolean> => {
+      addItem: async (
+        id: string,
+        source: EventSource = 'manual',
+        customLists?: string[]
+      ): Promise<boolean> => {
         const showToast = useToastStore.getState().showToast;
 
         showToast('Adding movie and checking quality...', 'info');
         try {
-          const res = await watchlistService.addItem(id);
+          const res = await watchlistService.addItem(id, 'movie', customLists);
           if (!res.success || res.error || !res.item) {
             showToast(res.error || 'Error adding movie.', 'error');
             return false;
@@ -257,7 +266,10 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
             isReady,
           });
 
-          if (isReady) {
+          const hasLinkedLists = Array.isArray(customLists) && customLists.length > 0;
+          if (hasLinkedLists) {
+            showToast(`"${item.name}" added to your watchlist and linked to list!`, 'success');
+          } else if (isReady) {
             showToast(
               `"${item.name}" added! Already READY in good quality (${item.computed?.qualityLabel || item.bestQuality})!`,
               'success'
@@ -310,33 +322,6 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
           }
         } catch {
           showToast('Failed to recheck quality.', 'error');
-        }
-      },
-
-      recheckAll: async () => {
-        const showToast = useToastStore.getState().showToast;
-        const items = get().items;
-        trackEvent('recheck_all_triggered', { totalItems: items.length });
-        set({ isCheckingAll: true });
-        showToast('Rechecking sources for all watchlist movies...', 'info');
-        try {
-          const res = await watchlistService.recheckAll(true);
-          if (res.success) {
-            trackEvent('recheck_all_triggered', {
-              totalItems: items.length,
-              newlyReady: res.newlyReady || 0,
-            });
-            if (res.newlyReady > 0) {
-              showToast(`${res.newlyReady} movie(s) are now ready in good quality!`, 'success');
-            } else {
-              showToast('Check completed. Watchlist status updated.', 'info');
-            }
-            await get().refreshWatchlist();
-          }
-        } catch {
-          showToast('Error checking movies.', 'error');
-        } finally {
-          set({ isCheckingAll: false });
         }
       },
 

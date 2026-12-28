@@ -133,15 +133,6 @@ describe('watchlistService', () => {
       expect(res).toEqual(mockResult);
     });
 
-    test('recheckAll deve delegar para api.recheckAll', async () => {
-      const mockResult = { success: true, checkedCount: 5, newlyReady: 2, stats: {} as any };
-      const spy = jest.spyOn(api, 'recheckAll').mockResolvedValue(mockResult);
-
-      const res = await watchlistService.recheckAll(true);
-      expect(spy).toHaveBeenCalledWith(true);
-      expect(res).toEqual(mockResult);
-    });
-
     test('exportBackup deve delegar para api.exportBackup', async () => {
       const mockResult = [{ id: 'tt1', name: 'Movie 1' }] as any;
       const spy = jest.spyOn(api, 'exportBackup').mockResolvedValue(mockResult);
@@ -209,17 +200,6 @@ describe('watchlistService', () => {
       const res = await watchlistService.setItemCustomLists('tt1234', ['l1', 'l2']);
       expect(spy).toHaveBeenCalledWith('tt1234', ['l1', 'l2']);
       expect(res).toEqual(mockResult);
-    });
-
-    test('getTopMovies deve delegar para api.getTopMovies com limite', async () => {
-      const mockTop = [
-        { id: 'tt1', name: 'Movie 1', year: 2024, userCount: 10, readyCount: 5 },
-      ];
-      const spy = jest.spyOn(api, 'getTopMovies').mockResolvedValue(mockTop);
-
-      const res = await watchlistService.getTopMovies(3);
-      expect(spy).toHaveBeenCalledWith(3);
-      expect(res).toEqual(mockTop);
     });
   });
 });

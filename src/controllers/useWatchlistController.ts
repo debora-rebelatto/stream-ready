@@ -66,7 +66,6 @@ export function useWatchlistController({
   const [trackWatchlistWatched, setTrackWatchlistWatchedState] = useState<boolean>(true);
   const [syncPreviouslyWatched, setSyncPreviouslyWatchedState] = useState<boolean>(false);
   const [isLoadingList, setIsLoadingList] = useState(false);
-  const [isCheckingAll, setIsCheckingAll] = useState(false);
   const [isSyncingWatched, setIsSyncingWatched] = useState(false);
 
   const applyLoadedSettings = useCallback((settings: AppSettings) => {
@@ -248,31 +247,6 @@ export function useWatchlistController({
     }
   };
 
-  const recheckAll = async () => {
-    trackEvent('recheck_all_triggered', { totalItems: items.length });
-    setIsCheckingAll(true);
-    showToast('Rechecking sources for all watchlist movies...', 'info');
-    try {
-      const res = await watchlistService.recheckAll(true);
-      if (res.success) {
-        trackEvent('recheck_all_triggered', {
-          totalItems: items.length,
-          newlyReady: res.newlyReady || 0,
-        });
-        if (res.newlyReady > 0) {
-          showToast(`${res.newlyReady} movie(s) are now ready in good quality!`, 'success');
-        } else {
-          showToast('Check completed. Watchlist status updated.', 'info');
-        }
-        await refreshWatchlist();
-      }
-    } catch {
-      showToast('Error checking movies.', 'error');
-    } finally {
-      setIsCheckingAll(false);
-    }
-  };
-
   const setGlobalMinQuality = async (quality: '1080p' | '4k') => {
     trackEvent('quality_setting_updated', { minQuality: quality, scope: 'global' });
     setGlobalMinQualityState(quality);
@@ -416,7 +390,6 @@ export function useWatchlistController({
     syncPreviouslyWatched,
     setSyncPreviouslyWatched,
     isLoadingList,
-    isCheckingAll,
     isSyncingWatched,
     refreshWatchlist,
     syncWatchedFromStremio,
@@ -424,7 +397,6 @@ export function useWatchlistController({
     removeItem,
     markWatched,
     recheckItem,
-    recheckAll,
     applyLoadedSettings,
     clearWatchlistState,
   };

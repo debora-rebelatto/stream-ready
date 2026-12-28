@@ -1,16 +1,15 @@
 import React from 'react';
-import { RotateCw, Eye, Search, X, List, CheckCircle2, Clock, Calendar } from 'lucide-react';
-import type { WatchlistStats } from '../../models';
+import { Eye, Search, X, List, CheckCircle2, Clock, Calendar } from 'lucide-react';
+import type { DashboardMode, WatchlistStats } from '../../models';
 import type { DashboardFilterState, WatchlistTab, WatchlistSortOption } from '../../utils';
 import { Button, Badge, Input, Select } from '../common';
 
 interface DashboardFilterToolbarProps {
   listTopRef: React.RefObject<HTMLDivElement | null>;
+  mode?: DashboardMode;
   currentTab: WatchlistTab;
   stats: WatchlistStats;
   onTabChange: (tab: WatchlistTab) => void;
-  isCheckingAll: boolean;
-  onRecheckAll: () => void;
   filters: DashboardFilterState;
   onFilterChange: <K extends keyof DashboardFilterState>(
     key: K,
@@ -23,11 +22,10 @@ interface DashboardFilterToolbarProps {
 
 export const DashboardFilterToolbar: React.FC<DashboardFilterToolbarProps> = ({
   listTopRef,
+  mode = 'watchlist',
   currentTab,
   stats,
   onTabChange,
-  isCheckingAll,
-  onRecheckAll,
   filters,
   onFilterChange,
   hasActiveFilters,
@@ -35,6 +33,7 @@ export const DashboardFilterToolbar: React.FC<DashboardFilterToolbarProps> = ({
   totalCount,
 }) => {
   const { searchQuery, selectedQuality, selectedAudio, includeWatchedInAll, sortBy } = filters;
+  const isPopularMode = mode === 'popular';
   return (
     <>
       <div
@@ -78,28 +77,17 @@ export const DashboardFilterToolbar: React.FC<DashboardFilterToolbarProps> = ({
           >
             Unreleased ({stats.unreleased})
           </Button>
-          <Button
-            variant="tab"
-            tabTheme="purple"
-            active={currentTab === 'watched'}
-            onClick={() => onTabChange('watched')}
-            icon={<Eye size={13} />}
-          >
-            Watched ({stats.watched})
-          </Button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={onRecheckAll}
-            disabled={isCheckingAll}
-            isLoading={isCheckingAll}
-            icon={<RotateCw size={13} />}
-            title="Check Torrentio sources for all movies right now"
-          >
-            Check All Now
-          </Button>
+          {!isPopularMode && (
+            <Button
+              variant="tab"
+              tabTheme="purple"
+              active={currentTab === 'watched'}
+              onClick={() => onTabChange('watched')}
+              icon={<Eye size={13} />}
+            >
+              Watched ({stats.watched})
+            </Button>
+          )}
         </div>
       </div>
 
@@ -177,6 +165,9 @@ export const DashboardFilterToolbar: React.FC<DashboardFilterToolbarProps> = ({
               onChange={(e) => onFilterChange('sortBy', e.target.value as WatchlistSortOption)}
               className="text-purple-300 font-medium max-w-[190px] truncate"
               options={[
+                ...(isPopularMode
+                  ? [{ value: 'popularity_desc', label: 'Popularity: Most Popular' }]
+                  : []),
                 { value: 'added_desc', label: 'Added: Newest First' },
                 { value: 'added_asc', label: 'Added: Oldest First' },
                 { value: 'rating_desc', label: 'Rating: Highest First' },

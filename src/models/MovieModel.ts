@@ -2,6 +2,8 @@ import type { AudioPreference } from './SettingsModel';
 
 export type MovieCardStatus = 'watched' | 'new' | 'ready' | 'unreleased' | 'waiting';
 
+export type DashboardMode = 'popular' | 'watchlist';
+
 export interface MovieReleaseMetadata {
   readyAt?: string | null;
   released?: string | null;
@@ -88,4 +90,11 @@ export interface SearchMovieResult {
   imdbRating?: string;
   released?: string | null;
   releaseDate?: string | null;
+}
+
+export interface PopularReleaseItem extends WatchlistItem {
+  popularityScore?: number;
+  firstSeenAt?: string | null;
+  isInWatchlist?: boolean;
+  isPopularRelease?: boolean;
 }

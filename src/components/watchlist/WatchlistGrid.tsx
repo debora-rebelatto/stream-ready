@@ -10,7 +10,7 @@ import {
   List,
   type LucideIcon,
 } from 'lucide-react';
-import type { WatchlistItem } from '../../models';
+import type { DashboardMode, WatchlistItem } from '../../models';
 import type { WatchlistTab } from '../../utils';
 import { MovieCard } from './MovieCard';
 import { Pagination, Button, EmptyState, LoadingState } from '../common';
@@ -29,6 +29,12 @@ interface WatchlistGridProps {
   sortedCount: number;
   paginatedItems: WatchlistItem[];
   currentTab: WatchlistTab;
+  cardMode?: DashboardMode;
+  addingIds?: Record<string, boolean>;
+  onQuickAdd?: (item: WatchlistItem) => void;
+  onToggleListOverride?: (item: WatchlistItem, listId: string) => void;
+  onOpenWatchlist?: () => void;
+  onOpenManageLists?: () => void;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
   onDeleteRequest: (id: string, name: string) => void;
@@ -45,6 +51,12 @@ export const WatchlistGrid: React.FC<WatchlistGridProps> = ({
   sortedCount,
   paginatedItems,
   currentTab,
+  cardMode = 'watchlist',
+  addingIds = {},
+  onQuickAdd,
+  onToggleListOverride,
+  onOpenWatchlist,
+  onOpenManageLists,
   hasActiveFilters,
   onClearFilters,
   onDeleteRequest,
@@ -54,8 +66,14 @@ export const WatchlistGrid: React.FC<WatchlistGridProps> = ({
   onPageChange,
   onItemsPerPageChange,
 }) => {
+  const isPopularMode = cardMode === 'popular';
+
   if (isLoading) {
-    return <LoadingState title="Loading your watchlist..." />;
+    return (
+      <LoadingState
+        title={isPopularMode ? 'Loading popular new releases...' : 'Loading your watchlist...'}
+      />
+    );
   }
 
   if (sortedCount === 0) {
@@ -63,15 +81,19 @@ export const WatchlistGrid: React.FC<WatchlistGridProps> = ({
     const EmptyIcon = hasActiveFilters ? Search : tabConfig.Icon;
     const emptyTitle = hasActiveFilters
       ? 'No titles found with active filters'
-      : tabConfig.title;
+      : isPopularMode && currentTab === 'all'
+        ? 'No popular new releases loaded yet'
+        : tabConfig.title;
 
     const emptyDescription = hasActiveFilters
       ? 'Try searching for another title or clearing the selected filters.'
-      : currentTab === 'watched'
-        ? 'Click the eye icon on any movie card to mark it as watched and archive it.'
-        : itemsCount === 0
-          ? 'Use the recommendations or search bar above to start tracking movies.'
-          : 'Switch tabs or add more items to monitor.';
+      : isPopularMode
+        ? 'Try refreshing the feed or switching tabs.'
+        : currentTab === 'watched'
+          ? 'Click the eye icon on any movie card to mark it as watched and archive it.'
+          : itemsCount === 0
+            ? 'Use the recommendations or search bar above to start tracking movies.'
+            : 'Switch tabs or add more items to monitor.';
 
     return (
       <EmptyState
@@ -80,7 +102,7 @@ export const WatchlistGrid: React.FC<WatchlistGridProps> = ({
         description={emptyDescription}
         actions={
           <>
-            {itemsCount === 0 && !hasActiveFilters && (
+            {itemsCount === 0 && !hasActiveFilters && !isPopularMode && (
               <>
                 <Button
                   variant="primary"
@@ -133,6 +155,12 @@ export const WatchlistGrid: React.FC<WatchlistGridProps> = ({
             key={item.id}
             item={item}
             currentTab={currentTab}
+            cardMode={cardMode}
+            isAdding={Boolean(addingIds[item.id])}
+            onQuickAdd={onQuickAdd}
+            onToggleListOverride={onToggleListOverride}
+            onOpenWatchlist={onOpenWatchlist}
+            onOpenManageLists={onOpenManageLists}
             onDelete={onDeleteRequest}
           />
         ))}

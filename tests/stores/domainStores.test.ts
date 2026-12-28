@@ -35,7 +35,7 @@ describe('Domain Stores & Single Source of Truth (Zustand)', () => {
       stats: { total: 0, ready: 0, pending: 0, unreleased: 0, watched: 0 },
       currentTab: 'all',
       isLoadingList: false,
-      isCheckingAll: false,
+      loadedForUserId: null,
       isSyncingWatched: false,
     });
   });
