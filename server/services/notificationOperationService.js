@@ -225,7 +225,7 @@ async function sendTestNotification({ userId, channel, baseUrl }) {
   });
 }
 
-async function notifyMovieReady({ userId, movie, baseUrl }) {
+async function notifyMovieReady({ userId, movie, baseUrl, skipNotifiedAtWrite = false }) {
   if (!userId || !movie) return { sent: false, channels: [] };
 
   const raw = userRepository.getRawNotificationSettings(userId);
@@ -275,13 +275,16 @@ async function notifyMovieReady({ userId, movie, baseUrl }) {
   );
 
   const succeededChannels = results.filter((r) => r.success).map((r) => r.channel);
+  const notifiedAt = succeededChannels.length > 0 ? new Date().toISOString() : null;
 
   if (succeededChannels.length > 0) {
-    await watchlistRepository.updateItem(
-      movie.id,
-      { notifiedAt: new Date().toISOString() },
-      userId
-    );
+    if (!skipNotifiedAtWrite) {
+      await watchlistRepository.updateItem(
+        movie.id,
+        { notifiedAt },
+        userId
+      );
+    }
     analyticsRepository
       .recordAnalyticsEvent(
         'notification_sent',
@@ -295,6 +298,7 @@ async function notifyMovieReady({ userId, movie, baseUrl }) {
     sent: succeededChannels.length > 0,
     channels: succeededChannels,
     results,
+    notifiedAt,
   };
 }
 

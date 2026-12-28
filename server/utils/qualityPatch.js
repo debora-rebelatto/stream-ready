@@ -1,6 +1,6 @@
 /**
  * Builds a normalized watchlist item patch from a qualityCheckerService result.
- * Single source of truth used across addItem, recheckSingle, recheckAll, import, and background sync.
+ * Single source of truth used across addItem, recheckSingle, import, and background sync.
  */
 function buildQualityPatch(quality, options = {}) {
   const patch = {

@@ -16,6 +16,7 @@ const {
 } = require('../../lib/session');
 const { buildQualityPatch } = require('./qualityPatch');
 const { notificationOperationService } = require('../services/notificationOperationService');
+const { popularReleasesOperationService } = require('../services/popularReleasesOperationService');
 
 const PORT = process.env.PORT || 7000;
 const userSyncThrottle = new Map();
@@ -215,20 +216,60 @@ function triggerUserOnDemandSync(authKey, userId) {
         .sort((a, b) => getLastCheckedMs(a) - getLastCheckedMs(b))
         .slice(0, ON_DEMAND_BATCH_LIMIT);
 
+      if (pendingItems.length === 0) return;
+
+      const hasBulkMovies = typeof db.bulkUpsertMovies === 'function';
+      const hasBulkNotified = typeof db.bulkMarkItemsNotified === 'function';
+      const moviesToUpsert = [];
+      const toNotify = [];
+
       await Promise.all(
         pendingItems.map(async (item) => {
           const wasReady = db.isItemReady(item, criteria);
           const q = await checkMovieQuality(item.id, item.type || 'movie', item.name, item.year);
           if (!q || q.error) return;
 
-          const updated = await db.updateItem(item.id, buildQualityPatch(q), userId);
+          const patch = buildQualityPatch(q);
+          let updated = { ...item, ...patch };
+          if (hasBulkMovies) {
+            moviesToUpsert.push(updated);
+          } else {
+            updated = (await db.updateItem(item.id, patch, userId)) || updated;
+          }
+
           if (!wasReady && updated && db.isItemReady(updated, criteria) && !item.notifiedAt) {
-            await notificationOperationService
-              .notifyMovieReady({ userId, movie: updated })
-              .catch((e) => console.warn(`[OnDemandSync:${userId}] Notify error:`, e.message));
+            toNotify.push(updated);
           }
         })
       );
+
+      if (hasBulkMovies && moviesToUpsert.length > 0) {
+        await db.bulkUpsertMovies(moviesToUpsert);
+      }
+
+      if (toNotify.length > 0) {
+        const notifiedEntries = [];
+        await Promise.all(
+          toNotify.map(async (movie) => {
+            const res = await notificationOperationService
+              .notifyMovieReady({ userId, movie, skipNotifiedAtWrite: hasBulkNotified })
+              .catch((e) => {
+                console.warn(`[OnDemandSync:${userId}] Notify error:`, e.message);
+                return null;
+              });
+            if (res?.sent && hasBulkNotified) {
+              notifiedEntries.push({
+                userId,
+                imdbId: movie.id,
+                notifiedAt: res.notifiedAt || new Date().toISOString(),
+              });
+            }
+          })
+        );
+        if (hasBulkNotified && notifiedEntries.length > 0) {
+          await db.bulkMarkItemsNotified(notifiedEntries);
+        }
+      }
     } catch (err) {
       console.warn(`[OnDemandSync:${userId}] Check error:`, err.message);
     }
@@ -247,7 +288,10 @@ async function runBackgroundCheck() {
     uniqueCheckedCount: 0,
     newlyReadyCount: 0,
     notificationsSentCount: 0,
+    bulkMoviesUpsertedCount: 0,
+    popularReleases: null,
   };
+  const sharedQualityCache = new Map();
 
   try {
     const batchLimit = process.env.VERCEL ? 30 : 50;
@@ -304,6 +348,11 @@ async function runBackgroundCheck() {
         `[AutoChecker] Checking ${uniqueMoviesBatch.length} unique pending movie(s) (across ${allPending.length} total watchlist entries)...`
       );
 
+      const hasBulkMovies = typeof db.bulkUpsertMovies === 'function';
+      const hasBulkNotified = typeof db.bulkMarkItemsNotified === 'function';
+      const moviesToUpsert = [];
+      const pendingNotifications = [];
+
       for (let i = 0; i < uniqueMoviesBatch.length; i += CRON_CONCURRENCY) {
         const chunk = uniqueMoviesBatch.slice(i, i + CRON_CONCURRENCY);
 
@@ -326,30 +375,25 @@ async function runBackgroundCheck() {
               return;
             }
 
+            sharedQualityCache.set(sampleItem.id, quality);
             if (quality.has1080pPlus) {
               summary.newlyReadyCount++;
+            }
+
+            const patch = buildQualityPatch(quality, { includeExtended: true });
+            if (hasBulkMovies) {
+              moviesToUpsert.push({ ...sampleItem, ...patch, id: sampleItem.id });
             }
 
             for (const { userId, item } of entries) {
               const criteria = db.getUserQualityCriteria(userId);
               const wasReady = db.isItemReady(item, criteria);
-              const updated = await db.updateItem(
-                item.id,
-                buildQualityPatch(quality, { includeExtended: true }),
-                userId
-              );
+              const updated = hasBulkMovies
+                ? { ...item, ...patch }
+                : await db.updateItem(item.id, patch, userId);
+
               if (!wasReady && updated && db.isItemReady(updated, criteria) && !item.notifiedAt) {
-                try {
-                  const notifyRes = await notificationOperationService.notifyMovieReady({
-                    userId,
-                    movie: updated,
-                  });
-                  if (notifyRes?.sent) {
-                    summary.notificationsSentCount++;
-                  }
-                } catch (notifyErr) {
-                  console.warn(`[AutoChecker:${userId}] Notification error:`, notifyErr.message);
-                }
+                pendingNotifications.push({ userId, movie: updated });
               }
             }
           })
@@ -357,6 +401,47 @@ async function runBackgroundCheck() {
 
         if (i + CRON_CONCURRENCY < uniqueMoviesBatch.length) {
           await sleep(100);
+        }
+      }
+
+      if (hasBulkMovies && moviesToUpsert.length > 0) {
+        const bulkRes = await db.bulkUpsertMovies(moviesToUpsert);
+        summary.bulkMoviesUpsertedCount = Number(
+          bulkRes?.upsertedCount ?? moviesToUpsert.length
+        );
+      }
+
+      if (pendingNotifications.length > 0) {
+        const notifiedEntries = [];
+        for (let i = 0; i < pendingNotifications.length; i += CRON_CONCURRENCY) {
+          const notifChunk = pendingNotifications.slice(i, i + CRON_CONCURRENCY);
+          await Promise.all(
+            notifChunk.map(async ({ userId, movie }) => {
+              try {
+                const notifyRes = await notificationOperationService.notifyMovieReady({
+                  userId,
+                  movie,
+                  skipNotifiedAtWrite: hasBulkNotified,
+                });
+                if (notifyRes?.sent) {
+                  summary.notificationsSentCount++;
+                  if (hasBulkNotified) {
+                    notifiedEntries.push({
+                      userId,
+                      imdbId: movie.id,
+                      notifiedAt: notifyRes.notifiedAt || new Date().toISOString(),
+                    });
+                  }
+                }
+              } catch (notifyErr) {
+                console.warn(`[AutoChecker:${userId}] Notification error:`, notifyErr.message);
+              }
+            })
+          );
+        }
+
+        if (hasBulkNotified && notifiedEntries.length > 0) {
+          await db.bulkMarkItemsNotified(notifiedEntries);
         }
       }
     }
@@ -405,9 +490,25 @@ async function runBackgroundCheck() {
       }
     }
 
+    try {
+      summary.popularReleases = await popularReleasesOperationService.runCronPopularReleasesSync({
+        sharedQualityCache,
+      });
+    } catch (popErr) {
+      console.warn('[AutoChecker] Popular releases sync warning:', popErr.message);
+    }
+
     return summary;
   } catch (err) {
     console.error('[AutoChecker Error]', err.message);
+    try {
+      summary.popularReleases = await popularReleasesOperationService.runCronPopularReleasesSync({
+        sharedQualityCache,
+      });
+    } catch (popErr) {
+      console.warn('[AutoChecker] Popular releases sync warning:', popErr.message);
+    }
+
     return summary;
   } finally {
     backgroundCheckRunning = false;

@@ -4,6 +4,7 @@ const { authOperationService } = require('./authOperationService');
 const { customListOperationService } = require('./customListOperationService');
 const { systemOperationService } = require('./systemOperationService');
 const { notificationOperationService } = require('./notificationOperationService');
+const { popularReleasesOperationService } = require('./popularReleasesOperationService');
 
 module.exports = {
   addonOperationService,
@@ -12,4 +13,5 @@ module.exports = {
   customListOperationService,
   systemOperationService,
   notificationOperationService,
+  popularReleasesOperationService,
 };

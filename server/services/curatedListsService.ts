@@ -46,7 +46,7 @@ export async function addCuratedListToUser(
   userId: string,
   listId: string,
   database: any = db,
-  checkMovieQualityFn?: (id: string, type: string, name: string) => Promise<any>
+  checkMovieQualityFn?: (_id: string, _type: string, _name: string) => Promise<any>
 ): Promise<{
   success: boolean;
   list: any;
@@ -77,7 +77,8 @@ export async function addCuratedListToUser(
   const targetListId = targetList.id;
   let addedMoviesCount = 0;
   let existingMoviesCount = 0;
-  const operations: Promise<any>[] = [];
+  const existingUpdateOps: Promise<any>[] = [];
+  const newItemsToInsert: any[] = [];
 
   for (const item of curated.items) {
     const existing = database.getItem(item.id, userId);
@@ -90,13 +91,13 @@ export async function addCuratedListToUser(
 
       if (!currentCustomLists.includes(targetListId)) {
         currentCustomLists.push(targetListId);
-        operations.push(
+        existingUpdateOps.push(
           Promise.resolve(database.updateItem(item.id, { customLists: currentCustomLists }, userId))
         );
       }
     } else {
       addedMoviesCount++;
-      const newItem = {
+      newItemsToInsert.push({
         id: item.id,
         type: 'movie',
         name: item.name,
@@ -111,40 +112,93 @@ export async function addCuratedListToUser(
         bestQuality: 'Pending',
         streamCount: 0,
         customLists: [targetListId],
-        ...(item.releaseDate || item.released
-          ? { releaseDate: item.releaseDate || item.released }
-          : {}),
-      };
-
-      operations.push(
-        Promise.resolve(database.addItem(newItem, userId)).then(() => {
-          if (typeof checkMovieQualityFn === 'function') {
-            checkMovieQualityFn(item.id, 'movie', item.name)
-              .then((q) => {
-                if (q) {
-                  database.updateItem(
-                    item.id,
-                    {
-                      has1080pPlus: q.has1080pPlus,
-                      bestQuality: q.bestQuality,
-                      streamCount: q.streamCount,
-                      lastChecked: q.checkedAt,
-                      ...(q.released ? { releaseDate: q.released } : {}),
-                    },
-                    userId
-                  );
-                }
-              })
-              .catch(() => {});
-          }
-        })
-      );
+      });
     }
   }
 
-  // Execute all item insertions and updates in parallel for fast response
-  if (operations.length > 0) {
-    await Promise.all(operations);
+  const cachedMap: Map<string, any> =
+    newItemsToInsert.length > 0 && typeof database.getCachedMovies === 'function'
+      ? await database.getCachedMovies(newItemsToInsert.map((i) => i.id))
+      : new Map();
+
+  const itemsMissingFreshQuality: any[] = [];
+  let allNewItemsHitFreshCache = newItemsToInsert.length > 0;
+
+  for (const newItem of newItemsToInsert) {
+    const cached = cachedMap.get(newItem.id);
+    if (cached && cached.isFresh) {
+      newItem.has1080pPlus = Boolean(cached.has1080pPlus);
+      newItem.bestQuality = cached.bestQuality || 'Pending';
+      newItem.hasAtmos = Boolean(cached.hasAtmos);
+      newItem.audioFormat = cached.audioFormat || '';
+      newItem.streamCount = Number(cached.streamCount || 0);
+      newItem.lastChecked = cached.lastChecked;
+      if (cached.readyAt) newItem.readyAt = cached.readyAt;
+      if (!newItem.releaseDate && cached.releaseDate) newItem.releaseDate = cached.releaseDate;
+    } else {
+      allNewItemsHitFreshCache = false;
+      itemsMissingFreshQuality.push(newItem);
+    }
+  }
+
+  if (existingUpdateOps.length > 0) {
+    await Promise.all(existingUpdateOps);
+  }
+
+  if (newItemsToInsert.length > 0) {
+    if (typeof database.addItemsBatch === 'function') {
+      await database.addItemsBatch(newItemsToInsert, userId, {
+        skipMovieUpsert: allNewItemsHitFreshCache,
+      });
+    } else {
+      await Promise.all(newItemsToInsert.map((it) => Promise.resolve(database.addItem(it, userId))));
+    }
+  }
+
+  if (typeof checkMovieQualityFn === 'function' && itemsMissingFreshQuality.length > 0) {
+    Promise.all(
+      itemsMissingFreshQuality.map((item) =>
+        checkMovieQualityFn(item.id, 'movie', item.name)
+          .then((q) =>
+            q && !q.error
+              ? {
+                  ...item,
+                  has1080pPlus: q.has1080pPlus,
+                  bestQuality: q.bestQuality,
+                  hasAtmos: Boolean(q.hasAtmos),
+                  audioFormat: q.audioFormat || '',
+                  streamCount: q.streamCount,
+                  lastChecked: q.checkedAt,
+                  ...(q.released ? { releaseDate: q.released } : {}),
+                }
+              : null
+          )
+          .catch(() => null)
+      )
+    )
+      .then((checkedList) => {
+        const valid = checkedList.filter(Boolean);
+        if (valid.length === 0) return;
+        if (typeof database.bulkUpsertMovies === 'function') {
+          return database.bulkUpsertMovies(valid);
+        }
+        return Promise.all(
+          valid.map((v: any) =>
+            database.updateItem(
+              v.id,
+              {
+                has1080pPlus: v.has1080pPlus,
+                bestQuality: v.bestQuality,
+                streamCount: v.streamCount,
+                lastChecked: v.lastChecked,
+                ...(v.releaseDate ? { releaseDate: v.releaseDate } : {}),
+              },
+              userId
+            )
+          )
+        );
+      })
+      .catch(() => {});
   }
 
   return {
