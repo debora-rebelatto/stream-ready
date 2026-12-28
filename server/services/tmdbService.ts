@@ -16,7 +16,7 @@ export interface TrendingMovie {
   category?: 'ready' | 'in_theaters' | 'upcoming';
 }
 
-const TMDB_GENRES: Record<number, string> = {
+export const TMDB_GENRES: Record<number, string> = {
   28: 'Action',
   12: 'Adventure',
   16: 'Animation',
