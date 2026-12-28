@@ -8,6 +8,7 @@ const UNREADY_RECHECK_TTL_MS = 6 * 60 * 60 * 1000;
 const READY_RECHECK_TTL_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CONCURRENCY = 5;
+const DISCOVERY_CONCURRENCY = 12;
 
 export interface PopularDiscoveryEntry {
   id: string;
