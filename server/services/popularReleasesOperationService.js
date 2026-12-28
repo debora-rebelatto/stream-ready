@@ -5,6 +5,8 @@ const {
 } = require('../repositories');
 const { syncPopularNewReleases, isWithinPopularWindow } = require('../../lib/popularReleases');
 
+let inFlightInitialDiscovery = null;
+
 function getUserCriteria(userId) {
   const userSettings = (userId && userRepository.getSettings(userId)) || {};
   return {
@@ -22,13 +24,18 @@ async function listPopularReleasesForUser({ userId } = {}) {
   const now = Date.now();
 
   if (rawReleases.length === 0) {
-    await syncPopularNewReleases({
-      forceDiscovery: true,
-      checkBatchLimit: process.env.VERCEL ? 5 : 10,
-      maxDurationMs: process.env.VERCEL ? 4500 : 12000,
-      repository: popularReleasesRepository,
-      nowMs: now,
-    });
+    if (!inFlightInitialDiscovery) {
+      inFlightInitialDiscovery = syncPopularNewReleases({
+        forceDiscovery: true,
+        checkBatchLimit: 0,
+        maxDurationMs: process.env.VERCEL ? 4500 : 10000,
+        repository: popularReleasesRepository,
+        nowMs: now,
+      }).finally(() => {
+        inFlightInitialDiscovery = null;
+      });
+    }
+    await inFlightInitialDiscovery;
     rawReleases = await popularReleasesRepository.getPopularReleases();
   }
 

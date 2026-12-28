@@ -8,6 +8,7 @@ const UNREADY_RECHECK_TTL_MS = 6 * 60 * 60 * 1000;
 const READY_RECHECK_TTL_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CONCURRENCY = 5;
+const DISCOVERY_CONCURRENCY = 12;
 
 export interface PopularDiscoveryEntry {
   id: string;
@@ -142,8 +143,8 @@ async function discoverFromTmdb(
     if (rawCandidates.length === 0) return [];
 
     const resolved: PopularDiscoveryEntry[] = [];
-    for (let i = 0; i < rawCandidates.length; i += CONCURRENCY) {
-      const chunk = rawCandidates.slice(i, i + CONCURRENCY);
+    for (let i = 0; i < rawCandidates.length; i += DISCOVERY_CONCURRENCY) {
+      const chunk = rawCandidates.slice(i, i + DISCOVERY_CONCURRENCY);
       const batchResults = await Promise.all(
         chunk.map(async (m): Promise<PopularDiscoveryEntry | null> => {
           const ext = await fetchJsonWithSignal(
