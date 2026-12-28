@@ -61,6 +61,7 @@ export interface TopMovieMetric {
   id: string;
   name: string;
   year?: string | number;
+  releaseDate?: string | null;
   description?: string;
   genres?: string[];
   userCount: number;
@@ -77,6 +78,7 @@ export interface PollFeedbackMetric {
 
 export interface PollCustomFeedback {
   customText: string;
+  option?: string;
   createdAt?: string;
 }
 
@@ -110,6 +112,7 @@ export interface AdminAnalyticsData {
   kpis: KpiMetrics;
   serviceAdoption: ServiceAdoptionMetrics;
   topMovies: TopMovieMetric[];
+  topUnreleasedMovies?: TopMovieMetric[];
   pollResults: {
     totalVotes: number;
     breakdown: PollFeedbackMetric[];

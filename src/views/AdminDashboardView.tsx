@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { useAdminController, type AdminTimeRange } from '../controllers/useAdminController';
+import type { ServiceAdoptionMetrics } from '../models';
 import { Button, LoadingState } from '../components';
 import {
   AdminKpiGrid,
@@ -17,10 +18,27 @@ import {
   ServiceAdoptionCard,
   NotificationAnalyticsCard,
   TopMoviesTable,
+  TopUnreleasedMoviesCard,
   TopThreeMoviesCard,
   PollFeedbackCard,
   EventActivityFeed,
 } from '../components/admin';
+
+const EMPTY_NOTIFICATION_METRICS: NonNullable<ServiceAdoptionMetrics['notifications']> = {
+  enabledUsers: 0,
+  enabledPercent: 0,
+  emailUsers: 0,
+  telegramUsers: 0,
+  discordUsers: 0,
+  sentTotal: 0,
+  sentEmail: 0,
+  sentTelegram: 0,
+  sentDiscord: 0,
+  clickedTotal: 0,
+  clickedEmail: 0,
+  clickedTelegram: 0,
+  clickedDiscord: 0,
+};
 
 export interface AdminDashboardViewProps {
   onBack: () => void;
@@ -191,35 +209,47 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onBack }
         )}
 
         {!isLocked && data && (
-          <div className="space-y-6 animate-in fade-in duration-150 motion-reduce:animate-none">
+          <div className="space-y-6">
             <AdminKpiGrid kpis={data.kpis} />
 
-            {/* Charts side by side on large screens for tighter executive scan */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              <DailySignupsChart data={data.dailySignups} />
-              <DailyMoviesAddedChart data={data.dailyMoviesAdded} />
-            </div>
+            {/* Dedicated full-width row: Daily New Accounts */}
+            <DailySignupsChart data={data.dailySignups} />
 
-            <TopThreeMoviesCard movies={data.topMovies} />
+            {/* Dedicated full-width row: Daily Movies Added by Analytics Source */}
+            <DailyMoviesAddedChart data={data.dailyMoviesAdded} />
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              <ServiceAdoptionCard adoption={data.serviceAdoption} />
-              {data.serviceAdoption.notifications && (
-                <NotificationAnalyticsCard notifications={data.serviceAdoption.notifications} />
-              )}
-            </div>
+            {/* Dedicated full-width row: Automated Notifications & Email Analytics */}
+            <NotificationAnalyticsCard
+              notifications={data.serviceAdoption.notifications ?? EMPTY_NOTIFICATION_METRICS}
+            />
 
+            {/* Service Adoption & Preferences (2-column row) */}
+            <ServiceAdoptionCard adoption={data.serviceAdoption} />
+
+            {/* Community Watchlist Rankings */}
+            <TopThreeMoviesCard movies={data.topMovies} isAdmin />
+
+            {/* Most Tracked Unreleased Movies Ranking */}
+            <TopUnreleasedMoviesCard movies={data.topUnreleasedMovies ?? []} />
+
+            {/* Overall Top 10 Most Tracked Movies */}
             <TopMoviesTable movies={data.topMovies} />
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            {/* 4-Card Grid: Telemetry Events Breakdown, Live Event Feed, Community Roadmap Poll, User Suggestions & Ideas */}
+            <div
+              className="grid grid-cols-1 md:grid-cols-2 gap-6"
+              aria-label="Telemetry and community feedback grid"
+            >
               <EventActivityFeed
                 eventsBreakdown={data.eventsBreakdown}
                 recentEvents={data.recentEvents}
+                asGridItems
               />
               <PollFeedbackCard
                 totalVotes={data.pollResults.totalVotes}
                 breakdown={data.pollResults.breakdown}
                 customFeedback={data.pollResults.customFeedback}
+                asGridItems
               />
             </div>
           </div>

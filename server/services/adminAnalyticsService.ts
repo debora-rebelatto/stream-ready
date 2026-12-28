@@ -509,8 +509,161 @@ export interface AdminRawDataSnapshot {
   rawEvents: any[];
   pollResults: any;
   topMovies: any[];
+  topUnreleasedMovies?: any[];
   timeRange?: AdminTimeRange;
   isItemReady?: (_item: any, _minQuality: string) => boolean;
+}
+
+function parseIsoDayPrefix(dateStr: any): string | null {
+  if (!dateStr) return null;
+  const trimmed = String(dateStr).trim();
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed).getTime();
+  if (Number.isNaN(parsed)) return null;
+  const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : new Date(parsed).toISOString().slice(0, 10);
+}
+
+function parseFourDigitYear(yearVal: any): number | null {
+  if (yearVal === undefined || yearVal === null) return null;
+  const match = String(yearVal).match(/\d{4}/);
+  if (!match) return null;
+  const parsed = parseInt(match[0], 10);
+  return parsed > 0 ? parsed : null;
+}
+
+function cleanMovieId(rawId: any): string {
+  if (!rawId) return '';
+  const str = String(rawId).trim();
+  if (str.toLowerCase().startsWith('tmdb:')) return str;
+  return str.includes(':') ? str.split(':').pop() || '' : str;
+}
+
+/**
+ * Ranks the most tracked movies across all active watchlists that have not been released yet.
+ */
+export function calculateTopUnreleasedMovies(
+  allUserItems: any[] = [],
+  limit = 10,
+  now = Date.now()
+) {
+  const currentDay = new Date(now).toISOString().slice(0, 10);
+  const currentYear = new Date(now).getUTCFullYear();
+  const movieMap = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      year?: string | number;
+      releaseDate: string | null;
+      poster: string;
+      userCount: number;
+      readyCount: number;
+      has1080pPlus: boolean;
+      streamCount: number;
+      bestQuality: string;
+      trackedUsers: Set<string>;
+    }
+  >();
+
+  for (const entry of allUserItems) {
+    const it = entry?.item;
+    if (!it || !it.id) continue;
+    if (it.isWatched || it.watched) continue;
+    const movieId = cleanMovieId(it.id);
+    if (!movieId) continue;
+
+    const releaseDate = it.releaseDate || it.released || it.release_date || null;
+    const existing = movieMap.get(movieId) || {
+      id: movieId,
+      name: it.name || it.title || movieId,
+      year: it.year,
+      releaseDate: releaseDate ? String(releaseDate) : null,
+      poster: it.poster || '',
+      userCount: 0,
+      readyCount: 0,
+      has1080pPlus: false,
+      streamCount: 0,
+      bestQuality: it.bestQuality || 'Pending',
+      trackedUsers: new Set<string>(),
+    };
+
+    const userKey = entry.userId ? String(entry.userId) : `${movieId}_${existing.userCount}`;
+    if (!existing.trackedUsers.has(userKey)) {
+      existing.trackedUsers.add(userKey);
+      existing.userCount++;
+      if (it.has1080pPlus || it.isReady) {
+        existing.readyCount++;
+      }
+    }
+
+    if (it.has1080pPlus || it.isReady) existing.has1080pPlus = true;
+    const streams = Number(it.streamCount || 0);
+    if (streams > existing.streamCount) existing.streamCount = streams;
+    if (!existing.poster && it.poster) existing.poster = it.poster;
+    if (!existing.releaseDate && releaseDate) existing.releaseDate = String(releaseDate);
+    if (!existing.year && it.year) existing.year = it.year;
+    if (
+      it.bestQuality &&
+      (!existing.bestQuality ||
+        existing.bestQuality === 'Pending' ||
+        existing.bestQuality === 'Watched')
+    ) {
+      existing.bestQuality = it.bestQuality;
+    }
+
+    movieMap.set(movieId, existing);
+  }
+
+  return Array.from(movieMap.values())
+    .filter((movie) => {
+      const releaseDay = parseIsoDayPrefix(movie.releaseDate);
+      if (releaseDay) {
+        return releaseDay > currentDay;
+      }
+      const releaseYear = parseFourDigitYear(movie.year);
+      if (releaseYear !== null && releaseYear > currentYear) {
+        return true;
+      }
+      if (movie.has1080pPlus || movie.readyCount > 0) {
+        return false;
+      }
+      const rawQuality = String(movie.bestQuality || 'Pending');
+      if (
+        /ainda não lançado|não lançado|indisponível|unreleased|not released|unavailable/i.test(
+          rawQuality
+        )
+      ) {
+        return true;
+      }
+      if (releaseYear !== null && releaseYear < currentYear) {
+        return false;
+      }
+      return (
+        movie.streamCount === 0 &&
+        !/cam|theater|gravação de cinema|check error|erro na verificação|720p|1080p|2160p|4k/i.test(
+          rawQuality
+        )
+      );
+    })
+    .sort((a, b) => {
+      if (b.userCount !== a.userCount) return b.userCount - a.userCount;
+      const dayA = parseIsoDayPrefix(a.releaseDate) || '9999-12-31';
+      const dayB = parseIsoDayPrefix(b.releaseDate) || '9999-12-31';
+      if (dayA !== dayB) return dayA.localeCompare(dayB);
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    })
+    .slice(0, limit)
+    .map((movie) => ({
+      id: movie.id,
+      name: movie.name,
+      year: movie.year,
+      releaseDate: movie.releaseDate,
+      poster: movie.poster,
+      userCount: movie.userCount,
+      readyCount: 0,
+      bestQuality: 'Unreleased',
+    }));
 }
 
 /**
@@ -650,6 +803,9 @@ export function buildAdminAnalyticsReport(snapshot: AdminRawDataSnapshot) {
       notifications,
     },
     topMovies: snapshot.topMovies || [],
+    topUnreleasedMovies: Array.isArray(snapshot.topUnreleasedMovies)
+      ? snapshot.topUnreleasedMovies
+      : calculateTopUnreleasedMovies(allUserItems, 10),
     pollResults,
     eventsBreakdown: funnel.eventsBreakdown,
     recentEvents,
@@ -669,6 +825,7 @@ export const adminAnalyticsService = {
   calculateEventFunnelMetrics,
   calculateAddonUsageMetrics,
   calculateNotificationMetrics,
+  calculateTopUnreleasedMovies,
   formatPollMetrics,
   formatRecentEvents,
   buildAdminAnalyticsReport,

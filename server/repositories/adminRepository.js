@@ -12,8 +12,12 @@ async function getAdminAnalytics(timeRange = 'all') {
     if (!snapshot || typeof snapshot !== 'object') {
       throw new Error('Failed to load admin analytics snapshot from Supabase');
     }
+    const topUnreleasedMovies = Array.isArray(snapshot.topUnreleasedMovies)
+      ? snapshot.topUnreleasedMovies
+      : await watchlistRepository.fetchTopUnreleasedMovies(10);
     return {
       ...snapshot,
+      topUnreleasedMovies,
       pollResults: formatPollMetrics(snapshot.pollResults),
     };
   }
@@ -29,6 +33,7 @@ async function getAdminAnalytics(timeRange = 'all') {
     customFeedback: [],
   };
   const topMovies = watchlistRepository.getTopMovies(10);
+  const topUnreleasedMovies = watchlistRepository.getTopUnreleasedMovies(10);
 
   return buildAdminAnalyticsReport({
     users,
@@ -36,6 +41,7 @@ async function getAdminAnalytics(timeRange = 'all') {
     rawEvents,
     pollResults,
     topMovies,
+    topUnreleasedMovies,
     timeRange,
     isItemReady: db.isItemReady ? (item, minQ) => db.isItemReady(item, minQ) : undefined,
   });
