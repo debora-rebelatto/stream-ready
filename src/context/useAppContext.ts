@@ -8,6 +8,7 @@ import type {
   ToastMessage,
   CustomList,
   CuratedList,
+  DashboardMode,
 } from '../models';
 import {
   useAuthStore,
@@ -15,6 +16,7 @@ import {
   useCustomListStore,
   useSettingsStore,
   useToastStore,
+  usePopularReleasesStore,
 } from '../stores';
 
 export interface AuthContextType {
@@ -86,6 +88,7 @@ export const WatchlistContext = createContext<WatchlistContextType | null>(null)
 export const ToastContext = createContext<ToastContextType | null>(null);
 
 function isReactActive(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     const internals =
       (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE ||
@@ -127,6 +130,12 @@ export const useAuth = (): AuthContextType => {
       };
 
   return authState;
+};
+
+export const useDashboardMode = (): DashboardMode => {
+  return isReactActive()
+    ? usePopularReleasesStore((s) => s.dashboardMode)
+    : usePopularReleasesStore.getState().dashboardMode;
 };
 
 /**

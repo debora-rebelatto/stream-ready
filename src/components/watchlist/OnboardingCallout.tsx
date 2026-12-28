@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, Plus, X, Film, Tv } from 'lucide-react';
 import { CURATED_RECOMMENDED_MOVIES, trackEvent, safeStorage } from '../../utils';
-import { useWatchlist, useToast } from '../../context/useAppContext';
-import { usePopularReleasesStore } from '../../stores';
+import { useWatchlist, useToast, useDashboardMode } from '../../context/useAppContext';
 import { Button, Spinner } from '../common';
 
 export const ONBOARDING_DISMISS_KEY = 'stremio_onboarding_dismissed';
@@ -15,7 +14,7 @@ export const OnboardingCallout: React.FC = () => {
     isWatchlistHydrated,
     addItem,
   } = useWatchlist();
-  const dashboardMode = usePopularReleasesStore((s) => s.dashboardMode);
+  const dashboardMode = useDashboardMode();
   const { showToast } = useToast();
 
   const [isDismissed, setIsDismissed] = useState<boolean>(() => {
