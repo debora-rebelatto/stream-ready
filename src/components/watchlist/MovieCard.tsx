@@ -7,7 +7,7 @@ import {
   isMovieMarkWatchedBlocked,
   type WatchlistTab,
 } from '../../utils';
-import { useWatchlist } from '../../context/useAppContext';
+import { useWatchlistStore, useCustomListStore } from '../../stores';
 import { Badge, ListIcon, type BadgeVariant } from '../common';
 import { MovieCardActionButton } from './MovieCardActionButton';
 import { MovieCardSpecsOverlay } from './MovieCardSpecsOverlay';
@@ -92,8 +92,10 @@ export const MovieCard: React.FC<MovieCardProps> = ({
   onOpenManageLists,
   onDelete,
 }) => {
-  const { markWatched, customLists, toggleItemCustomList, currentTab: storeCurrentTab } =
-    useWatchlist();
+  const markWatched = useWatchlistStore((s) => s.markWatched);
+  const storeCurrentTab = useWatchlistStore((s) => s.currentTab);
+  const customLists = useCustomListStore((s) => s.customLists);
+  const toggleItemCustomList = useCustomListStore((s) => s.toggleItemCustomList);
   const [isListMenuOpen, setIsListMenuOpen] = useState(false);
 
   const closeListMenu = useCallback(() => setIsListMenuOpen(false), []);

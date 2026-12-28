@@ -6,16 +6,12 @@ import {
 } from '../../src/utils';
 import { enrichWatchlistItem } from '../../lib/db/qualityEvaluator';
 import {
-  useAppController,
-  useAuthController,
-  useCustomListsController,
   useDashboardController,
   useLandingController,
   useManageListsController,
   useSearchController,
   useSettingsController,
   useSetupWizardController,
-  useWatchlistController,
   LANDING_FAQS,
   EMOJI_OPTIONS,
 } from '../../src/controllers';
@@ -143,16 +139,12 @@ describe('Clean Architecture Layers (models, utils, controllers, views, server r
 
   describe('frontend controllers, views, and minimal components barrel exports', () => {
     test('exports all custom controller hooks and constants', () => {
-      expect(typeof useAppController).toBe('function');
-      expect(typeof useAuthController).toBe('function');
-      expect(typeof useCustomListsController).toBe('function');
       expect(typeof useDashboardController).toBe('function');
       expect(typeof useLandingController).toBe('function');
       expect(typeof useManageListsController).toBe('function');
       expect(typeof useSearchController).toBe('function');
       expect(typeof useSettingsController).toBe('function');
       expect(typeof useSetupWizardController).toBe('function');
-      expect(typeof useWatchlistController).toBe('function');
       expect(Array.isArray(LANDING_FAQS)).toBe(true);
       expect(LANDING_FAQS.length).toBeGreaterThan(0);
       expect(Array.isArray(EMOJI_OPTIONS)).toBe(true);
