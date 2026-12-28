@@ -259,6 +259,7 @@ describe('OnboardingCallout logic & starter recommendations', () => {
             id: 'tt0133093',
             name: 'The Matrix',
             type: 'movie',
+            imdbRating: '8.7',
             has1080pPlus: true,
             bestQuality: '1080p FHD',
             streamCount: 5,
