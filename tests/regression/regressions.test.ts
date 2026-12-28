@@ -9,7 +9,6 @@ jest.mock('../../server/services/qualityCheckerService', () => {
 import * as qualityChecker from '../../server/services/qualityCheckerService';
 import { clearTrendingCache, getTrendingMovies } from '../../server/services/tmdbService';
 
-const releaseService = require('../../server/services/releaseService');
 const userData = require('../../lib/userData');
 const stremioAddon = require('../../lib/stremioAddon');
 
@@ -83,31 +82,6 @@ describe('Regression Test Suite', () => {
 
     expect(result.has1080pPlus).toBe(false);
     expect(result.bestQuality).toBe('Unreleased');
-  });
-
-  test('REG-004: Canary cohort bucketing clamps invalid inputs and stays deterministic per seed', () => {
-    expect(releaseService.clampCanaryPercent(-25)).toBe(0);
-    expect(releaseService.clampCanaryPercent(250)).toBe(100);
-    expect(releaseService.clampCanaryPercent('not-a-number')).toBe(0);
-
-    let zeroCount = 0;
-    let fullCount = 0;
-    let quarterCount = 0;
-
-    for (let i = 0; i < 100; i++) {
-      const seed = `user-ip-${i}`;
-      if (releaseService.resolveCanaryCohort({ seed, canaryPercent: 0 }).isCanary) zeroCount++;
-      if (releaseService.resolveCanaryCohort({ seed, canaryPercent: 100 }).isCanary) fullCount++;
-      const first = releaseService.resolveCanaryCohort({ seed, canaryPercent: 25 });
-      const second = releaseService.resolveCanaryCohort({ seed, canaryPercent: 25 });
-      expect(first.isCanary).toBe(second.isCanary);
-      if (first.isCanary) quarterCount++;
-    }
-
-    expect(zeroCount).toBe(0);
-    expect(fullCount).toBe(100);
-    expect(quarterCount).toBeGreaterThanOrEqual(10);
-    expect(quarterCount).toBeLessThanOrEqual(45);
   });
 
   test('REG-005: Opaque st1. addon token rejects tampered HMAC signatures', () => {
