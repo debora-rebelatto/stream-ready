@@ -95,8 +95,6 @@ describe('Popular New Releases UI & Store Integration', () => {
       React.createElement(DashboardModeSwitcher, {
         mode: 'popular',
         onModeChange: () => {},
-        popularReadyCount: 12,
-        popularTotalCount: 30,
         watchlistTotalCount: 4,
         watchlistReadyCount: 2,
         onOpenLists: () => {},
@@ -105,7 +103,7 @@ describe('Popular New Releases UI & Store Integration', () => {
 
     expect(html).toContain('Popular New Releases');
     expect(html).toContain('My Watchlist');
-    expect(html).toContain('12/30');
+    expect(html).not.toContain('12/30');
     expect(html).toContain('Lists');
   });
 

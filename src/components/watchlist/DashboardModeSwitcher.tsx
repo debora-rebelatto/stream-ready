@@ -5,8 +5,6 @@ import type { DashboardMode } from '../../models';
 export interface DashboardModeSwitcherProps {
   mode: DashboardMode;
   onModeChange: (mode: DashboardMode) => void;
-  popularReadyCount: number;
-  popularTotalCount: number;
   watchlistTotalCount: number;
   watchlistReadyCount: number;
   onOpenLists: () => void;
@@ -15,8 +13,6 @@ export interface DashboardModeSwitcherProps {
 export const DashboardModeSwitcher: React.FC<DashboardModeSwitcherProps> = ({
   mode,
   onModeChange,
-  popularReadyCount,
-  popularTotalCount,
   watchlistTotalCount,
   watchlistReadyCount,
   onOpenLists,
@@ -47,18 +43,6 @@ export const DashboardModeSwitcher: React.FC<DashboardModeSwitcherProps> = ({
             className={isPopular ? 'text-amber-400' : 'text-[#9e9b93]'}
           />
           <span>Popular New Releases</span>
-          {popularTotalCount > 0 && (
-            <span
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                isPopular
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                  : 'bg-white/[0.06] text-[#9e9b93]'
-              }`}
-              title={`${popularReadyCount} ready out of ${popularTotalCount} tracked`}
-            >
-              {`${popularReadyCount}/${popularTotalCount}`}
-            </span>
-          )}
         </button>
 
         <button

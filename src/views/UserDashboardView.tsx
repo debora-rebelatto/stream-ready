@@ -187,8 +187,6 @@ export const UserDashboardView: React.FC = () => {
         <DashboardModeSwitcher
           mode={dashboardMode}
           onModeChange={handleSwitchDashboardMode}
-          popularReadyCount={popularStats.ready}
-          popularTotalCount={popularStats.total}
           watchlistTotalCount={stats.total}
           watchlistReadyCount={stats.ready}
           onOpenLists={() => {
