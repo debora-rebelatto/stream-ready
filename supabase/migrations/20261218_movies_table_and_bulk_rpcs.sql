@@ -421,7 +421,7 @@ RETURNS TABLE (
   telegram_notifications_enabled BOOLEAN,
   email_notifications_enabled BOOLEAN,
   notification_email TEXT,
-  item_row_id UUID,
+  item_row_id TEXT,
   imdb_id TEXT,
   name TEXT,
   year TEXT,
