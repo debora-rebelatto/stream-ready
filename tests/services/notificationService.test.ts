@@ -10,9 +10,6 @@ describe('notificationService (Frontend Service Layer)', () => {
     const statusSpy = jest.spyOn(api, 'getNotificationStatus').mockResolvedValue({
       settings: {
         notificationsEnabled: true,
-        discordNotificationsEnabled: false,
-        discordWebhookUrl: null,
-        hasDiscordWebhook: false,
         telegramNotificationsEnabled: true,
         telegramChatId: '123456789',
         emailNotificationsEnabled: false,
@@ -23,7 +20,6 @@ describe('notificationService (Frontend Service Layer)', () => {
         telegramBotConfigured: true,
         telegramBotUsername: 'StremioWatchlistBot',
         smtpConfigured: true,
-        discordSupported: true,
       },
     });
 

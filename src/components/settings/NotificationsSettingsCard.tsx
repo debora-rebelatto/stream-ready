@@ -3,7 +3,6 @@ import { Bell, AlertTriangle } from 'lucide-react';
 import { useNotificationsController } from '../../controllers/useNotificationsController';
 import { Switch, Badge } from '../common';
 import { TelegramChannelCard } from './TelegramChannelCard';
-import { DiscordChannelCard } from './DiscordChannelCard';
 import { EmailChannelCard } from './EmailChannelCard';
 
 export const NotificationsSettingsCard: React.FC = () => {
@@ -17,17 +16,12 @@ export const NotificationsSettingsCard: React.FC = () => {
     testingChannel,
     isLinkingTelegram,
     awaitingTelegramLink,
-    discordInput,
-    setDiscordInput,
     telegramChatIdInput,
     setTelegramChatIdInput,
     emailInput,
     setEmailInput,
     loadStatus,
     handleToggleMaster,
-    handleToggleDiscord,
-    handleSaveDiscordWebhook,
-    handleClearDiscordWebhook,
     handleToggleTelegram,
     handleConnectTelegram,
     handleSaveTelegramChatId,
@@ -99,22 +93,6 @@ export const NotificationsSettingsCard: React.FC = () => {
         onUnlink={handleUnlinkTelegram}
         onRefresh={loadStatus}
         onTest={() => handleSendTest('telegram')}
-      />
-
-      <DiscordChannelCard
-        disabled={isDisabled}
-        enabled={preferences.discordNotificationsEnabled}
-        hasWebhook={preferences.hasDiscordWebhook}
-        maskedWebhook={preferences.discordWebhookUrl}
-        webhookInput={discordInput}
-        setWebhookInput={setDiscordInput}
-        isSaving={isSaving}
-        isTesting={testingChannel === 'discord'}
-        canTest={isAdmin}
-        onToggle={handleToggleDiscord}
-        onSaveWebhook={handleSaveDiscordWebhook}
-        onClearWebhook={handleClearDiscordWebhook}
-        onTest={() => handleSendTest('discord')}
       />
 
       <EmailChannelCard

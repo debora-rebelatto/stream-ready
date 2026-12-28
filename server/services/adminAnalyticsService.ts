@@ -673,7 +673,6 @@ export function calculateNotificationMetrics(users: any[] = [], rawEvents: any[]
   let enabledUsers = 0;
   let emailUsers = 0;
   let telegramUsers = 0;
-  let discordUsers = 0;
 
   for (const u of users) {
     const s = u?.settings || {};
@@ -681,19 +680,14 @@ export function calculateNotificationMetrics(users: any[] = [], rawEvents: any[]
     enabledUsers++;
     if (s.emailNotificationsEnabled) emailUsers++;
     if (s.telegramNotificationsEnabled && s.telegramChatId) telegramUsers++;
-    if (s.discordNotificationsEnabled && (s.discordWebhookUrl || s.hasDiscordWebhook)) {
-      discordUsers++;
-    }
   }
 
   let sentTotal = 0;
   let sentEmail = 0;
   let sentTelegram = 0;
-  let sentDiscord = 0;
   let clickedTotal = 0;
   let clickedEmail = 0;
   let clickedTelegram = 0;
-  let clickedDiscord = 0;
 
   for (const ev of rawEvents) {
     if (!ev) continue;
@@ -702,13 +696,11 @@ export function calculateNotificationMetrics(users: any[] = [], rawEvents: any[]
       sentTotal += channels.length || 1;
       if (channels.includes('email')) sentEmail++;
       if (channels.includes('telegram')) sentTelegram++;
-      if (channels.includes('discord')) sentDiscord++;
     } else if (ev.event_name === 'notification_link_clicked') {
       clickedTotal++;
       const ch = ev.metadata?.channel;
       if (ch === 'email') clickedEmail++;
       else if (ch === 'telegram') clickedTelegram++;
-      else if (ch === 'discord') clickedDiscord++;
     }
   }
 
@@ -717,15 +709,12 @@ export function calculateNotificationMetrics(users: any[] = [], rawEvents: any[]
     enabledPercent: calculatePercentage(enabledUsers, users.length),
     emailUsers,
     telegramUsers,
-    discordUsers,
     sentTotal,
     sentEmail,
     sentTelegram,
-    sentDiscord,
     clickedTotal,
     clickedEmail,
     clickedTelegram,
-    clickedDiscord,
   };
 }
 

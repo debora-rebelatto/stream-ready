@@ -113,7 +113,7 @@ If **Stremio Watchlist** saves you time and enhances your movie nights, consider
 
 ### Sponsorship Goals
 - ☁️ **Server & Supabase Hosting:** Keeps background checking tasks running 24/7 with zero rate limits.
-- 🔔 **Automated Notifications:** Funding development for Discord, Telegram, and Email alerts when a movie is released in 1080p/4K.
+- 🔔 **Automated Notifications:** Funding development for Telegram and Email alerts when a movie is released in 1080p/4K.
 - 📺 **TV Series & Shows Support:** Expanding tracker capabilities beyond movies to series episodes and seasons.
 
 ---

@@ -386,7 +386,7 @@ export const DomainPatternsSection: React.FC = () => {
                     Release Notification Channels
                   </span>
                   <span className="text-[11px] text-gray-400 block truncate">
-                    Telegram Bot, Discord Webhook &amp; Browser Push
+                    Telegram Bot, Email &amp; Browser Push
                   </span>
                 </div>
               </div>

@@ -9,7 +9,6 @@ import {
   Bell,
   Send,
   Mail,
-  MessageSquare,
 } from 'lucide-react';
 
 const CAPABILITIES = [
@@ -105,10 +104,6 @@ export const FeaturesGridSection: React.FC = () => {
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/10 font-mono-tech text-[11px] text-[#f4f1ea]/90">
             <Mail size={12} aria-hidden="true" className="text-amber-300" />
             Email
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/10 font-mono-tech text-[11px] text-[#f4f1ea]/90">
-            <MessageSquare size={12} aria-hidden="true" className="text-purple-400" />
-            Discord
           </span>
         </div>
       </div>

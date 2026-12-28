@@ -29,15 +29,12 @@ const EMPTY_NOTIFICATION_METRICS: NonNullable<ServiceAdoptionMetrics['notificati
   enabledPercent: 0,
   emailUsers: 0,
   telegramUsers: 0,
-  discordUsers: 0,
   sentTotal: 0,
   sentEmail: 0,
   sentTelegram: 0,
-  sentDiscord: 0,
   clickedTotal: 0,
   clickedEmail: 0,
   clickedTelegram: 0,
-  clickedDiscord: 0,
 };
 
 export interface AdminDashboardViewProps {

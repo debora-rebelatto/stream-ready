@@ -1,12 +1,9 @@
 export type AudioPreference = 'any' | 'surround' | 'atmos';
 
-export type NotificationChannel = 'telegram' | 'discord' | 'email';
+export type NotificationChannel = 'telegram' | 'email';
 
 export interface NotificationPreferences {
   notificationsEnabled: boolean;
-  discordNotificationsEnabled: boolean;
-  discordWebhookUrl: string | null;
-  hasDiscordWebhook: boolean;
   telegramNotificationsEnabled: boolean;
   telegramChatId: string | null;
   emailNotificationsEnabled: boolean;
@@ -17,7 +14,6 @@ export interface NotificationChannelAvailability {
   telegramBotConfigured: boolean;
   telegramBotUsername: string | null;
   smtpConfigured: boolean;
-  discordSupported: boolean;
 }
 
 export interface NotificationStatusResponse {

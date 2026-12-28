@@ -1,13 +1,12 @@
 import nodemailer from 'nodemailer';
 import db from '../../lib/db';
 import notifications from '../../lib/notifications';
-import { maskDiscordWebhookUrl } from '../../lib/db/notificationSettingsHelper';
 import { notificationOperationService } from '../../server/services/notificationOperationService';
 import { registerNotificationRoutes } from '../../server/controllers/notificationController';
 import { calculateNotificationMetrics } from '../../server/services/adminAnalyticsService';
 import { runBackgroundCheck } from '../../server/utils/requestContext';
 
-describe('Automated Notifications (Telegram, Discord, Email)', () => {
+describe('Automated Notifications (Telegram, Email)', () => {
   const originalFetch = global.fetch;
   const savedEnv = { ...process.env };
 
@@ -30,29 +29,7 @@ describe('Automated Notifications (Telegram, Discord, Email)', () => {
     jest.restoreAllMocks();
   });
 
-  describe('Validation, Masking & Telegram Deep-Link Tokens', () => {
-    it('validates Discord webhook URLs and blocks SSRF targets', () => {
-      expect(
-        notifications.validateDiscordWebhookUrl(
-          'https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrStUvWxYz_0123456'
-        )
-      ).toBe(true);
-      expect(
-        notifications.validateDiscordWebhookUrl('http://127.0.0.1:7000/api/webhooks/1/abc')
-      ).toBe(false);
-      expect(
-        notifications.validateDiscordWebhookUrl('https://evil.example.com/api/webhooks/1/abc')
-      ).toBe(false);
-    });
-
-    it('masks Discord webhook URLs without exposing the full secret token', () => {
-      const masked = maskDiscordWebhookUrl(
-        'https://discord.com/api/webhooks/123456789/secretTokenValue987654'
-      );
-      expect(masked).toBe('https://discord.com/api/webhooks/123456789/••••••987654');
-      expect(masked).not.toContain('secretToken');
-    });
-
+  describe('Validation & Telegram Deep-Link Tokens', () => {
     it('validates Telegram Chat IDs and Email addresses', () => {
       expect(notifications.validateTelegramChatId('123456789')).toBe(true);
       expect(notifications.validateTelegramChatId('-1001234567890')).toBe(true);
@@ -111,26 +88,6 @@ describe('Automated Notifications (Telegram, Discord, Email)', () => {
       expect(res).toEqual({ success: true, channel: 'telegram' });
       expect(global.fetch).toHaveBeenCalledWith(
         expect.stringContaining('/bot123456:TEST_BOT_TOKEN/sendMessage'),
-        expect.objectContaining({ method: 'POST' })
-      );
-    });
-
-    it('dispatches Discord notification with rich embed', async () => {
-      global.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        status: 204,
-        text: async () => '',
-      }) as any;
-
-      const webhookUrl = 'https://discord.com/api/webhooks/123456789/ValidToken_123456789';
-      const res = await notifications.sendDiscordNotification({
-        webhookUrl,
-        movie: sampleMovie,
-      });
-
-      expect(res).toEqual({ success: true, channel: 'discord' });
-      expect(global.fetch).toHaveBeenCalledWith(
-        webhookUrl,
         expect.objectContaining({ method: 'POST' })
       );
     });
@@ -197,13 +154,12 @@ describe('Automated Notifications (Telegram, Discord, Email)', () => {
       const email = `cron_notify_${Date.now()}@example.com`;
       const bucket = db.ensureUserBucket(email);
 
-      const webhookUrl = 'https://discord.com/api/webhooks/111222333/TokenABC_12345678';
       await notificationOperationService.updateNotificationSettings({
         userId: bucket.id,
         settings: {
           notificationsEnabled: true,
-          discordNotificationsEnabled: true,
-          discordWebhookUrl: webhookUrl,
+          telegramNotificationsEnabled: true,
+          telegramChatId: '555123456',
         },
       });
 
@@ -220,8 +176,8 @@ describe('Automated Notifications (Telegram, Discord, Email)', () => {
       );
 
       global.fetch = jest.fn().mockImplementation(async (url: string) => {
-        if (String(url).includes('discord.com/api/webhooks')) {
-          return { ok: true, status: 204, text: async () => '' };
+        if (String(url).includes('api.telegram.org')) {
+          return { ok: true, status: 200, text: async () => '{"ok":true}' };
         }
         return {
           ok: true,
@@ -245,18 +201,18 @@ describe('Automated Notifications (Telegram, Discord, Email)', () => {
       const updatedItem = db.getItem('tt9900112', bucket.id!);
       expect(updatedItem?.notifiedAt).toBeTruthy();
 
-      const discordCallsAfterFirst = (global.fetch as jest.Mock).mock.calls.filter(([u]) =>
-        String(u).includes('discord.com/api/webhooks')
+      const telegramCallsAfterFirst = (global.fetch as jest.Mock).mock.calls.filter(([u]) =>
+        String(u).includes('api.telegram.org')
       ).length;
-      expect(discordCallsAfterFirst).toBe(1);
+      expect(telegramCallsAfterFirst).toBe(1);
 
       // Second background check must not re-send notifications for already-ready/notified movie
       const secondRun = await runBackgroundCheck();
       expect(secondRun.notificationsSentCount).toBe(0);
-      const discordCallsAfterSecond = (global.fetch as jest.Mock).mock.calls.filter(([u]) =>
-        String(u).includes('discord.com/api/webhooks')
+      const telegramCallsAfterSecond = (global.fetch as jest.Mock).mock.calls.filter(([u]) =>
+        String(u).includes('api.telegram.org')
       ).length;
-      expect(discordCallsAfterSecond).toBe(1);
+      expect(telegramCallsAfterSecond).toBe(1);
     });
 
     it('rejects POST /api/notifications/test with 403 for non-admin users', async () => {
@@ -323,38 +279,26 @@ describe('Automated Notifications (Telegram, Discord, Email)', () => {
         },
         {
           id: 'u2',
-          settings: {
-            notificationsEnabled: true,
-            discordNotificationsEnabled: true,
-            discordWebhookUrl: 'https://discord.com/api/webhooks/1/abc',
-          },
-        },
-        {
-          id: 'u3',
           settings: { notificationsEnabled: false, emailNotificationsEnabled: true },
         },
       ];
       const events = [
         { event_name: 'notification_sent', metadata: { channels: ['email', 'telegram'] } },
-        { event_name: 'notification_sent', metadata: { channels: ['discord'] } },
         { event_name: 'notification_link_clicked', metadata: { channel: 'email' } },
       ];
 
       const metrics = calculateNotificationMetrics(users, events);
       expect(metrics).toEqual({
-        enabledUsers: 2,
-        enabledPercent: 67,
+        enabledUsers: 1,
+        enabledPercent: 50,
         emailUsers: 1,
         telegramUsers: 1,
-        discordUsers: 1,
-        sentTotal: 3,
+        sentTotal: 2,
         sentEmail: 1,
         sentTelegram: 1,
-        sentDiscord: 1,
         clickedTotal: 1,
         clickedEmail: 1,
         clickedTelegram: 0,
-        clickedDiscord: 0,
       });
     });
   });

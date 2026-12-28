@@ -37,7 +37,7 @@ export const SETUP_WIZARD_STEPS: readonly SetupStepDefinition[] = [
     stepNumber: 4,
     shortTitle: 'Alerts',
     title: 'Set Up Automated Release Alerts',
-    subtitle: 'Get notified via Telegram, Discord, or Email the moment a movie drops in good quality',
+    subtitle: 'Get notified via Telegram or Email the moment a movie drops in good quality',
   },
   {
     id: 'movies',

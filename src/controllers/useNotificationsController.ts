@@ -9,9 +9,6 @@ import { useAuth, useToast } from '../context/useAppContext';
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   notificationsEnabled: false,
-  discordNotificationsEnabled: false,
-  discordWebhookUrl: null,
-  hasDiscordWebhook: false,
   telegramNotificationsEnabled: false,
   telegramChatId: null,
   emailNotificationsEnabled: false,
@@ -22,7 +19,6 @@ const DEFAULT_AVAILABILITY: NotificationChannelAvailability = {
   telegramBotConfigured: false,
   telegramBotUsername: null,
   smtpConfigured: false,
-  discordSupported: true,
 };
 
 export function useNotificationsController() {
@@ -39,7 +35,6 @@ export function useNotificationsController() {
   const [isLinkingTelegram, setIsLinkingTelegram] = useState(false);
   const [awaitingTelegramLink, setAwaitingTelegramLink] = useState(false);
 
-  const [discordInput, setDiscordInput] = useState('');
   const [telegramChatIdInput, setTelegramChatIdInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
 
@@ -116,35 +111,6 @@ export function useNotificationsController() {
     savePatch(
       { notificationsEnabled: enabled },
       enabled ? 'Automated release notifications enabled.' : 'Automated release notifications paused.'
-    );
-
-  const handleToggleDiscord = (enabled: boolean) =>
-    savePatch(
-      { discordNotificationsEnabled: enabled },
-      enabled ? 'Discord alerts enabled.' : 'Discord alerts disabled.'
-    );
-
-  const handleSaveDiscordWebhook = async () => {
-    const trimmed = discordInput.trim();
-    if (!trimmed) {
-      showToast('Please enter a valid Discord webhook URL.', 'error');
-      return;
-    }
-    const ok = await savePatch(
-      {
-        discordWebhookUrl: trimmed,
-        discordNotificationsEnabled: true,
-        notificationsEnabled: true,
-      },
-      'Discord webhook saved and enabled!'
-    );
-    if (ok) setDiscordInput('');
-  };
-
-  const handleClearDiscordWebhook = () =>
-    savePatch(
-      { discordWebhookUrl: null, discordNotificationsEnabled: false },
-      'Discord webhook removed.'
     );
 
   const handleToggleTelegram = (enabled: boolean) =>
@@ -242,17 +208,12 @@ export function useNotificationsController() {
     testingChannel,
     isLinkingTelegram,
     awaitingTelegramLink,
-    discordInput,
-    setDiscordInput,
     telegramChatIdInput,
     setTelegramChatIdInput,
     emailInput,
     setEmailInput,
     loadStatus,
     handleToggleMaster,
-    handleToggleDiscord,
-    handleSaveDiscordWebhook,
-    handleClearDiscordWebhook,
     handleToggleTelegram,
     handleConnectTelegram,
     handleSaveTelegramChatId,

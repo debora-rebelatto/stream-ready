@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 
-export type NotificationChannel = 'telegram' | 'discord' | 'email';
+export type NotificationChannel = 'telegram' | 'email';
 
 export interface NotificationMoviePayload {
   id: string;
@@ -24,11 +24,8 @@ export interface NotificationChannelAvailability {
   telegramBotConfigured: boolean;
   telegramBotUsername: string | null;
   smtpConfigured: boolean;
-  discordSupported: boolean;
 }
 
-const DISCORD_WEBHOOK_REGEX =
-  /^https:\/\/(?:discord\.com|discordapp\.com|ptb\.discord\.com|canary\.discord\.com)\/api\/webhooks\/\d+\/[\w-]+$/i;
 const TELEGRAM_CHAT_ID_REGEX = /^-?\d{5,20}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const UUID_HEX_REGEX = /^[0-9a-f]{32}$/i;
@@ -48,11 +45,6 @@ async function fetchWithTimeout(
   } finally {
     clearTimeout(timer);
   }
-}
-
-export function validateDiscordWebhookUrl(url: string | null | undefined): boolean {
-  if (!url || typeof url !== 'string') return false;
-  return DISCORD_WEBHOOK_REGEX.test(url.trim());
 }
 
 export function validateTelegramChatId(chatId: string | number | null | undefined): boolean {
@@ -81,7 +73,6 @@ export function getNotificationChannelAvailability(): NotificationChannelAvailab
     telegramBotConfigured: Boolean(botToken),
     telegramBotUsername: botUsername,
     smtpConfigured: Boolean(smtpHost && smtpUser && smtpPass),
-    discordSupported: true,
   };
 }
 
@@ -248,71 +239,6 @@ export async function sendTelegramNotification({
   return { channel: 'telegram', ...res };
 }
 
-export async function sendDiscordNotification({
-  webhookUrl,
-  movie,
-  appUrl,
-  isTest = false,
-}: {
-  webhookUrl: string;
-  movie: NotificationMoviePayload;
-  appUrl?: string;
-  isTest?: boolean;
-}): Promise<ChannelDispatchResult> {
-  if (!validateDiscordWebhookUrl(webhookUrl)) {
-    return { success: false, channel: 'discord', error: 'Invalid Discord webhook URL.' };
-  }
-
-  const { baseUrl, stremioWebUrl } = buildMovieLinks(movie, appUrl, 'discord');
-  const titleSuffix = movie.year ? ` (${movie.year})` : '';
-  const fields = [
-    { name: 'Quality', value: movie.bestQuality || '1080p FHD', inline: true },
-    { name: 'Audio', value: movie.audioFormat || 'Standard', inline: true },
-  ];
-  if (movie.streamCount) {
-    fields.push({ name: 'Clean Streams', value: String(movie.streamCount), inline: true });
-  }
-
-  const embed: Record<string, unknown> = {
-    title: `${isTest ? '[Test] ' : ''}${movie.name}${titleSuffix}`,
-    description: `Now available in good quality! [Open in Stremio Web](${stremioWebUrl}) • [Dashboard](${baseUrl})`,
-    color: isTest ? 0x8b5cf6 : 0x10b981,
-    fields,
-    footer: { text: 'Stremio Watchlist • Good Quality Tracker' },
-    timestamp: new Date().toISOString(),
-  };
-  if (movie.poster && /^https?:\/\//i.test(movie.poster)) {
-    embed.thumbnail = { url: movie.poster };
-  }
-
-  try {
-    const res = await fetchWithTimeout(
-      webhookUrl.trim(),
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: 'Stremio Watchlist',
-          embeds: [embed],
-        }),
-      },
-      8000
-    );
-
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => '');
-      return {
-        success: false,
-        channel: 'discord',
-        error: `Discord webhook error (${res.status}): ${errBody.slice(0, 140)}`,
-      };
-    }
-    return { success: true, channel: 'discord' };
-  } catch (err: any) {
-    return { success: false, channel: 'discord', error: err?.message || 'Discord request failed' };
-  }
-}
-
 export async function sendEmailNotification({
   to,
   movie,
@@ -403,7 +329,6 @@ export async function sendEmailNotification({
 }
 
 export const notificationService = {
-  validateDiscordWebhookUrl,
   validateTelegramChatId,
   validateEmailAddress,
   getAppUrl,
@@ -412,7 +337,6 @@ export const notificationService = {
   verifyTelegramLinkToken,
   sendTelegramTextMessage,
   sendTelegramNotification,
-  sendDiscordNotification,
   sendEmailNotification,
 };
 
