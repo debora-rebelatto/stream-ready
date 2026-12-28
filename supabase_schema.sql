@@ -15,8 +15,6 @@ CREATE TABLE IF NOT EXISTS public.watchlist_users (
   sync_previously_watched BOOLEAN DEFAULT FALSE,
   onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
   notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  discord_webhook_url TEXT,
-  discord_notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   telegram_chat_id TEXT,
   telegram_notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   email_notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -164,8 +162,6 @@ CREATE TABLE IF NOT EXISTS public.cron_sync_state (
 ALTER TABLE public.watchlist_users
   ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  ADD COLUMN IF NOT EXISTS discord_webhook_url TEXT,
-  ADD COLUMN IF NOT EXISTS discord_notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS telegram_chat_id TEXT,
   ADD COLUMN IF NOT EXISTS telegram_notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS email_notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -671,8 +667,6 @@ RETURNS TABLE (
   min_quality TEXT,
   min_audio TEXT,
   notifications_enabled BOOLEAN,
-  discord_webhook_url TEXT,
-  discord_notifications_enabled BOOLEAN,
   telegram_chat_id TEXT,
   telegram_notifications_enabled BOOLEAN,
   email_notifications_enabled BOOLEAN,
@@ -726,8 +720,6 @@ AS $$
       COALESCE(wu.min_quality, '1080p') AS min_quality,
       COALESCE(wu.min_audio, 'any') AS min_audio,
       COALESCE(wu.notifications_enabled, FALSE) AS notifications_enabled,
-      wu.discord_webhook_url,
-      COALESCE(wu.discord_notifications_enabled, FALSE) AS discord_notifications_enabled,
       wu.telegram_chat_id,
       COALESCE(wu.telegram_notifications_enabled, FALSE) AS telegram_notifications_enabled,
       COALESCE(wu.email_notifications_enabled, FALSE) AS email_notifications_enabled,
@@ -781,8 +773,6 @@ AS $$
     pi.min_quality,
     pi.min_audio,
     pi.notifications_enabled,
-    pi.discord_webhook_url,
-    pi.discord_notifications_enabled,
     pi.telegram_chat_id,
     pi.telegram_notifications_enabled,
     pi.email_notifications_enabled,
@@ -900,7 +890,6 @@ DECLARE
   v_notif_enabled BIGINT := 0;
   v_notif_email BIGINT := 0;
   v_notif_tg BIGINT := 0;
-  v_notif_discord BIGINT := 0;
   v_total_lists BIGINT := 0;
   v_users_with_lists BIGINT := 0;
   v_ready_items BIGINT := 0;
@@ -922,11 +911,9 @@ DECLARE
   v_sent_total BIGINT := 0;
   v_sent_email BIGINT := 0;
   v_sent_tg BIGINT := 0;
-  v_sent_discord BIGINT := 0;
   v_clicked_total BIGINT := 0;
   v_clicked_email BIGINT := 0;
   v_clicked_tg BIGINT := 0;
-  v_clicked_discord BIGINT := 0;
   v_events_breakdown JSONB := '[]'::jsonb;
   v_recent_events JSONB := '[]'::jsonb;
   v_daily_signups JSONB := '[]'::jsonb;
@@ -944,8 +931,7 @@ BEGIN
     COUNT(*) FILTER (WHERE min_quality = '4k')::BIGINT,
     COUNT(*) FILTER (WHERE COALESCE(notifications_enabled, FALSE))::BIGINT,
     COUNT(*) FILTER (WHERE COALESCE(notifications_enabled, FALSE) AND COALESCE(email_notifications_enabled, FALSE))::BIGINT,
-    COUNT(*) FILTER (WHERE COALESCE(notifications_enabled, FALSE) AND COALESCE(telegram_notifications_enabled, FALSE) AND COALESCE(telegram_chat_id, '') <> '')::BIGINT,
-    COUNT(*) FILTER (WHERE COALESCE(notifications_enabled, FALSE) AND COALESCE(discord_notifications_enabled, FALSE) AND COALESCE(discord_webhook_url, '') <> '')::BIGINT
+    COUNT(*) FILTER (WHERE COALESCE(notifications_enabled, FALSE) AND COALESCE(telegram_notifications_enabled, FALSE) AND COALESCE(telegram_chat_id, '') <> '')::BIGINT
   INTO
     v_total_users,
     v_track_users,
@@ -955,8 +941,7 @@ BEGIN
     v_q4k_users,
     v_notif_enabled,
     v_notif_email,
-    v_notif_tg,
-    v_notif_discord
+    v_notif_tg
   FROM public.watchlist_users;
 
   SELECT
@@ -1040,11 +1025,9 @@ BEGIN
     ), 0)::BIGINT,
     COUNT(*) FILTER (WHERE event_name = 'notification_sent' AND metadata->'channels' @> '["email"]'::jsonb)::BIGINT,
     COUNT(*) FILTER (WHERE event_name = 'notification_sent' AND metadata->'channels' @> '["telegram"]'::jsonb)::BIGINT,
-    COUNT(*) FILTER (WHERE event_name = 'notification_sent' AND metadata->'channels' @> '["discord"]'::jsonb)::BIGINT,
     COUNT(*) FILTER (WHERE event_name = 'notification_link_clicked')::BIGINT,
     COUNT(*) FILTER (WHERE event_name = 'notification_link_clicked' AND metadata->>'channel' = 'email')::BIGINT,
-    COUNT(*) FILTER (WHERE event_name = 'notification_link_clicked' AND metadata->>'channel' = 'telegram')::BIGINT,
-    COUNT(*) FILTER (WHERE event_name = 'notification_link_clicked' AND metadata->>'channel' = 'discord')::BIGINT
+    COUNT(*) FILTER (WHERE event_name = 'notification_link_clicked' AND metadata->>'channel' = 'telegram')::BIGINT
   INTO
     v_manifest_copied,
     v_install_clicked,
@@ -1053,11 +1036,9 @@ BEGIN
     v_sent_total,
     v_sent_email,
     v_sent_tg,
-    v_sent_discord,
     v_clicked_total,
     v_clicked_email,
-    v_clicked_tg,
-    v_clicked_discord
+    v_clicked_tg
   FROM public.analytics_events;
 
   SELECT
@@ -1274,15 +1255,12 @@ BEGIN
         'enabledPercent', CASE WHEN v_total_users > 0 THEN ROUND((v_notif_enabled::numeric * 100.0) / v_total_users) ELSE 0 END,
         'emailUsers', v_notif_email,
         'telegramUsers', v_notif_tg,
-        'discordUsers', v_notif_discord,
         'sentTotal', v_sent_total,
         'sentEmail', v_sent_email,
         'sentTelegram', v_sent_tg,
-        'sentDiscord', v_sent_discord,
         'clickedTotal', v_clicked_total,
         'clickedEmail', v_clicked_email,
-        'clickedTelegram', v_clicked_tg,
-        'clickedDiscord', v_clicked_discord
+        'clickedTelegram', v_clicked_tg
       )
     ),
     'topMovies', v_top_movies,
