@@ -187,6 +187,82 @@ AS $$
   LIMIT LEAST(GREATEST(COALESCE(p_limit, 3), 1), 20);
 $$;
 
+CREATE OR REPLACE FUNCTION public.get_top_unreleased_movies(p_limit INTEGER DEFAULT 10)
+RETURNS TABLE (
+  id TEXT,
+  name TEXT,
+  year TEXT,
+  "releaseDate" TEXT,
+  poster TEXT,
+  "userCount" BIGINT,
+  "readyCount" BIGINT,
+  "bestQuality" TEXT
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH aggregated AS (
+    SELECT
+      wi.imdb_id AS id,
+      COUNT(DISTINCT wi.user_id)::BIGINT AS user_count,
+      BOOL_OR(COALESCE(wi.has_1080p_plus, FALSE)) AS has_ready,
+      MAX(COALESCE(wi.stream_count, 0)) AS max_streams,
+      MAX(NULLIF(wi.name, '')) AS fallback_name,
+      MAX(NULLIF(wi.year, '')) AS year,
+      MAX(NULLIF(wi.release_date, '')) AS release_date,
+      MAX(NULLIF(wi.poster, '')) AS poster,
+      COALESCE(
+        MAX(NULLIF(NULLIF(wi.best_quality, 'Pending'), 'Watched')),
+        'Pending'
+      ) AS best_quality
+    FROM public.watchlist_items wi
+    WHERE COALESCE(wi.is_watched, FALSE) = FALSE
+      AND wi.imdb_id IS NOT NULL
+      AND wi.imdb_id <> ''
+    GROUP BY wi.imdb_id
+  ),
+  unreleased AS (
+    SELECT a.*
+    FROM aggregated a
+    WHERE CASE
+      WHEN a.release_date IS NOT NULL
+        AND a.release_date ~ '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])'
+      THEN SUBSTRING(a.release_date FROM 1 FOR 10)::DATE > (NOW() AT TIME ZONE 'UTC')::DATE
+      WHEN a.year IS NOT NULL
+        AND a.year ~ '\d{4}'
+        AND SUBSTRING(a.year FROM '\d{4}')::INTEGER > EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'UTC'))::INTEGER
+      THEN TRUE
+      WHEN a.has_ready THEN FALSE
+      WHEN a.best_quality ~* '(ainda não lançado|não lançado|indisponível|unreleased|not released|unavailable)'
+      THEN TRUE
+      WHEN a.year IS NOT NULL
+        AND a.year ~ '\d{4}'
+        AND SUBSTRING(a.year FROM '\d{4}')::INTEGER < EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'UTC'))::INTEGER
+      THEN FALSE
+      ELSE
+        COALESCE(a.max_streams, 0) = 0
+        AND a.best_quality !~* '(cam|theater|gravação de cinema|check error|erro na verificação|720p|1080p|2160p|4k)'
+    END
+  )
+  SELECT
+    u.id,
+    COALESCE(u.fallback_name, u.id) AS name,
+    COALESCE(u.year, '') AS year,
+    u.release_date AS "releaseDate",
+    COALESCE(u.poster, '') AS poster,
+    u.user_count AS "userCount",
+    0::BIGINT AS "readyCount",
+    'Unreleased'::TEXT AS "bestQuality"
+  FROM unreleased u
+  ORDER BY
+    u.user_count DESC,
+    COALESCE(SUBSTRING(u.release_date FROM '^\d{4}-\d{2}-\d{2}'), '9999-12-31') ASC,
+    COALESCE(u.fallback_name, u.id) ASC
+  LIMIT LEAST(GREATEST(COALESCE(p_limit, 10), 1), 20);
+$$;
+
 CREATE OR REPLACE FUNCTION public.get_cron_pending_batch(p_batch_limit INTEGER DEFAULT 30)
 RETURNS TABLE (
   user_id UUID,
@@ -432,6 +508,7 @@ DECLARE
   v_daily_signups JSONB := '[]'::jsonb;
   v_daily_movies JSONB := '[]'::jsonb;
   v_top_movies JSONB := '[]'::jsonb;
+  v_top_unreleased_movies JSONB := '[]'::jsonb;
   v_poll_results JSONB := '{}'::jsonb;
 BEGIN
   SELECT
@@ -705,6 +782,10 @@ BEGIN
   INTO v_top_movies
   FROM public.get_top_community_movies(10) tm;
 
+  SELECT COALESCE(jsonb_agg(to_jsonb(tum)), '[]'::jsonb)
+  INTO v_top_unreleased_movies
+  FROM public.get_top_unreleased_movies(10) tum;
+
   v_poll_results := public.get_poll_results_summary();
 
   RETURN jsonb_build_object(
@@ -766,6 +847,7 @@ BEGIN
       )
     ),
     'topMovies', v_top_movies,
+    'topUnreleasedMovies', v_top_unreleased_movies,
     'pollResults', v_poll_results,
     'eventsBreakdown', v_events_breakdown,
     'recentEvents', v_recent_events,
@@ -803,6 +885,7 @@ DROP POLICY IF EXISTS "analytics_events_all" ON public.analytics_events;
 
 REVOKE ALL ON FUNCTION public.is_watchlist_item_ready(BOOLEAN, TEXT, BOOLEAN, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.get_top_community_movies(INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.get_top_unreleased_movies(INTEGER) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.get_cron_pending_batch(INTEGER) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.get_poll_results_summary() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.get_analytics_summary() FROM PUBLIC, anon, authenticated;
@@ -810,6 +893,7 @@ REVOKE ALL ON FUNCTION public.get_admin_analytics_snapshot(TEXT) FROM PUBLIC, an
 
 GRANT EXECUTE ON FUNCTION public.is_watchlist_item_ready(BOOLEAN, TEXT, BOOLEAN, TEXT, TEXT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION public.get_top_community_movies(INTEGER) TO service_role;
+GRANT EXECUTE ON FUNCTION public.get_top_unreleased_movies(INTEGER) TO service_role;
 GRANT EXECUTE ON FUNCTION public.get_cron_pending_batch(INTEGER) TO service_role;
 GRANT EXECUTE ON FUNCTION public.get_poll_results_summary() TO service_role;
 GRANT EXECUTE ON FUNCTION public.get_analytics_summary() TO service_role;

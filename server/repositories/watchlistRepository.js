@@ -23,7 +23,9 @@ const watchlistRepository = {
   cleanImdbId: (rawId) => db.cleanImdbId(rawId),
   isLegitimateMovieId: (rawId) => db.isLegitimateMovieId(rawId),
   getTopMovies: (limit = 10) => db.getTopMoviesInMemory(limit),
+  getTopUnreleasedMovies: (limit = 10) => db.getTopUnreleasedMoviesInMemory(limit),
   getTopCommunityMovies: (limit = 3) => db.getTopCommunityMovies(limit),
+  fetchTopUnreleasedMovies: (limit = 10) => db.getTopUnreleasedMovies(limit),
 };
 
 module.exports = { watchlistRepository };

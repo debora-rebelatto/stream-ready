@@ -48,36 +48,6 @@ const FALLBACK_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes for Cinemeta fallbac
  */
 const CURATED_UPCOMING_FALLBACK: TrendingMovie[] = [
   {
-    id: 'tt21357150',
-    name: 'Avengers: Doomsday',
-    year: '2026',
-    releaseDate: '2026-12-18',
-    poster: 'https://images.metahub.space/poster/medium/tt21357150/img.jpg',
-    banner: 'https://images.metahub.space/background/medium/tt21357150/img.jpg',
-    genres: ['Action', 'Adventure', 'Sci-Fi'],
-    imdbRating: 'Upcoming',
-    qualityBadge: 'Coming Soon • Dec 2026',
-    isReady: false,
-    category: 'upcoming',
-    description:
-      'Earth’s Mightiest Heroes reunite to face Doctor Doom in a multiversal threat that will reshape the Marvel Cinematic Universe.',
-  },
-  {
-    id: 'tt31378509',
-    name: 'Dune: Part Three',
-    year: '2026',
-    releaseDate: '2026-12-18',
-    poster: 'https://images.metahub.space/poster/medium/tt31378509/img.jpg',
-    banner: 'https://images.metahub.space/background/medium/tt31378509/img.jpg',
-    genres: ['Sci-Fi', 'Adventure', 'Drama'],
-    imdbRating: 'Upcoming',
-    qualityBadge: 'Coming Soon • Dec 2026',
-    isReady: false,
-    category: 'upcoming',
-    description:
-      'Paul Atreides confronts the devastating consequences of his jihad across the known universe in Denis Villeneuve’s conclusion to the Dune trilogy.',
-  },
-  {
     id: 'tt34384661',
     name: 'Godzilla Minus Zero',
     year: '2026',
@@ -91,6 +61,51 @@ const CURATED_UPCOMING_FALLBACK: TrendingMovie[] = [
     category: 'upcoming',
     description:
       "Direct continuation of Takashi Yamazaki's Godzilla saga, following postwar Japan as a cataclysmic atomic menace reemerges from the ocean depths.",
+  },
+  {
+    id: 'tt16360004',
+    name: 'Spider-Man: Beyond the Spider-Verse',
+    year: '2027',
+    releaseDate: '2027-06-25',
+    poster: 'https://images.metahub.space/poster/medium/tt16360004/img.jpg',
+    banner: 'https://images.metahub.space/background/medium/tt16360004/img.jpg',
+    genres: ['Animation', 'Action', 'Adventure'],
+    imdbRating: 'Upcoming',
+    qualityBadge: 'Coming Soon • Jun 2027',
+    isReady: false,
+    category: 'upcoming',
+    description:
+      'Miles Morales races across the multiverse to save his family and redefine what it means to be a hero in the trilogy finale.',
+  },
+  {
+    id: 'tt19850008',
+    name: 'The Batman: Part II',
+    year: '2027',
+    releaseDate: '2027-10-01',
+    poster: 'https://images.metahub.space/poster/medium/tt19850008/img.jpg',
+    banner: 'https://images.metahub.space/background/medium/tt19850008/img.jpg',
+    genres: ['Crime', 'Drama', 'Action'],
+    imdbRating: 'Upcoming',
+    qualityBadge: 'Coming Soon • Oct 2027',
+    isReady: false,
+    category: 'upcoming',
+    description:
+      'Bruce Wayne returns to confront a new wave of corruption and mystery haunting Gotham City in Matt Reeves’ sequel.',
+  },
+  {
+    id: 'tt21361444',
+    name: 'Avengers: Secret Wars',
+    year: '2027',
+    releaseDate: '2027-12-17',
+    poster: 'https://images.metahub.space/poster/medium/tt21361444/img.jpg',
+    banner: 'https://images.metahub.space/background/medium/tt21361444/img.jpg',
+    genres: ['Action', 'Adventure', 'Sci-Fi'],
+    imdbRating: 'Upcoming',
+    qualityBadge: 'Coming Soon • Dec 2027',
+    isReady: false,
+    category: 'upcoming',
+    description:
+      'Heroes from across colliding realities unite in a final battle for the survival of the multiverse.',
   },
 ];
 
@@ -109,9 +124,20 @@ function formatUpcomingBadge(releaseDate?: string): string {
 
 function getActiveUpcomingFallback(nowMs: number = Date.now()): TrendingMovie[] {
   const todayStr = new Date(nowMs).toISOString().slice(0, 10);
-  return CURATED_UPCOMING_FALLBACK.filter(
+  const active = CURATED_UPCOMING_FALLBACK.filter(
     (movie) => !movie.releaseDate || movie.releaseDate >= todayStr
   );
+  if (active.length >= 2) {
+    return active;
+  }
+  // Date-rot safeguard: if calendar time advances past all hardcoded dates,
+  // still return curated upcoming entries without stale date badges.
+  return CURATED_UPCOMING_FALLBACK.map((movie) => ({
+    ...movie,
+    qualityBadge: 'Coming Soon • Unreleased',
+    isReady: false,
+    category: 'upcoming' as const,
+  }));
 }
 
 /**

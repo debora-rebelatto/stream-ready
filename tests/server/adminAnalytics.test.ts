@@ -12,6 +12,7 @@ const {
   calculateWatchlistItemMetrics,
   calculateEventFunnelMetrics,
   calculateAddonUsageMetrics,
+  calculateTopUnreleasedMovies,
   formatPollMetrics,
   formatRecentEvents,
 } = require('../../lib/adminAnalytics');
@@ -116,6 +117,7 @@ describe('Admin Analytics & Access Control', () => {
       expect(analytics.serviceAdoption.watchedSync).toBeDefined();
       expect(analytics.serviceAdoption.quality).toBeDefined();
       expect(Array.isArray(analytics.topMovies)).toBe(true);
+      expect(Array.isArray(analytics.topUnreleasedMovies)).toBe(true);
       expect(analytics.pollResults).toBeDefined();
       expect(Array.isArray(analytics.eventsBreakdown)).toBe(true);
       expect(Array.isArray(analytics.dailySignups)).toBe(true);
@@ -638,6 +640,125 @@ describe('Admin Analytics & Access Control', () => {
         migratedTokenUsers30d: 2,
         legacyTokenUsers30d: 1,
       });
+    });
+
+    it('calculateTopUnreleasedMovies ranks only genuinely unreleased movies by active tracker count', () => {
+      const now = Date.UTC(2026, 11, 18, 12, 0, 0); // 2026-12-18
+      const allUserItems = [
+        // Unreleased #1: 3 distinct users tracking future release date
+        {
+          userId: 'u1',
+          item: {
+            id: 'tt9000001',
+            name: 'Avengers: Doomsday',
+            year: '2027',
+            releaseDate: '2027-05-01',
+            has1080pPlus: false,
+            bestQuality: 'Unreleased',
+          },
+        },
+        {
+          userId: 'u2',
+          item: {
+            id: 'tt9000001',
+            name: 'Avengers: Doomsday',
+            year: '2027',
+            releaseDate: '2027-05-01',
+            has1080pPlus: false,
+            bestQuality: 'Pending',
+          },
+        },
+        {
+          userId: 'u3',
+          item: {
+            id: 'tt9000001',
+            name: 'Avengers: Doomsday',
+            year: '2027',
+            releaseDate: '2027-05-01',
+            has1080pPlus: false,
+            bestQuality: 'Pending',
+          },
+        },
+        // Unreleased #2: 2 users tracking upcoming holiday premiere next week
+        {
+          userId: 'u1',
+          item: {
+            id: 'tt9000002',
+            name: 'Nosferatu Sequel',
+            year: '2026',
+            releaseDate: '2026-12-25',
+            has1080pPlus: false,
+            bestQuality: 'Pending',
+          },
+        },
+        {
+          userId: 'u2',
+          item: {
+            id: 'tt9000002',
+            name: 'Nosferatu Sequel',
+            year: '2026',
+            releaseDate: '2026-12-25',
+            has1080pPlus: false,
+            bestQuality: 'Pending',
+          },
+        },
+        // Unreleased #3: 1 user tracking future year without exact day
+        {
+          userId: 'u1',
+          item: {
+            id: 'tt9000003',
+            name: 'Beyond the Spider-Verse',
+            year: '2028',
+            has1080pPlus: false,
+            bestQuality: 'Pending',
+          },
+        },
+        // Excluded: Already released in theaters (past releaseDate, CAM only)
+        {
+          userId: 'u1',
+          item: {
+            id: 'tt8000001',
+            name: 'In Theaters Now',
+            year: '2026',
+            releaseDate: '2026-12-01',
+            has1080pPlus: false,
+            streamCount: 2,
+            bestQuality: 'CAM',
+          },
+        },
+        // Excluded: Old catalog movie from 1994 with Pending/0 streams
+        {
+          userId: 'u1',
+          item: {
+            id: 'tt0111161',
+            name: 'The Shawshank Redemption',
+            year: '1994',
+            has1080pPlus: false,
+            streamCount: 0,
+            bestQuality: 'Pending',
+          },
+        },
+        // Excluded: Already ready in 1080p+
+        {
+          userId: 'u1',
+          item: {
+            id: 'tt8000002',
+            name: 'Ready Release',
+            year: '2026',
+            has1080pPlus: true,
+            bestQuality: '1080p FHD',
+          },
+        },
+      ];
+
+      const ranked = calculateTopUnreleasedMovies(allUserItems, 10, now);
+      expect(ranked.map((m) => ({ id: m.id, userCount: m.userCount }))).toEqual([
+        { id: 'tt9000001', userCount: 3 },
+        { id: 'tt9000002', userCount: 2 },
+        { id: 'tt9000003', userCount: 1 },
+      ]);
+      expect(ranked[0].releaseDate).toBe('2027-05-01');
+      expect(ranked[0].bestQuality).toBe('Unreleased');
     });
   });
 });

@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { adminService } from '../src/services/adminService';
@@ -6,8 +8,10 @@ import {
   AdminKpiGrid,
   DailySignupsChart,
   DailyMoviesAddedChart,
+  NotificationAnalyticsCard,
   ServiceAdoptionCard,
   TopMoviesTable,
+  TopUnreleasedMoviesCard,
   TopThreeMoviesCard,
   PollFeedbackCard,
   EventActivityFeed,
@@ -53,6 +57,21 @@ describe('Admin Analytics Dashboard Components', () => {
         usersWithCustomLists: 18,
         curatedListAddedEvents: 25,
       },
+      notifications: {
+        enabledUsers: 21,
+        enabledPercent: 50,
+        emailUsers: 14,
+        telegramUsers: 5,
+        discordUsers: 4,
+        sentTotal: 80,
+        sentEmail: 50,
+        sentTelegram: 20,
+        sentDiscord: 10,
+        clickedTotal: 24,
+        clickedEmail: 15,
+        clickedTelegram: 6,
+        clickedDiscord: 3,
+      },
     },
     topMovies: [
       {
@@ -62,6 +81,17 @@ describe('Admin Analytics Dashboard Components', () => {
         userCount: 15,
         readyCount: 15,
         poster: 'https://example.com/poster.jpg',
+      },
+    ],
+    topUnreleasedMovies: [
+      {
+        id: 'tt9000001',
+        name: 'The Odyssey',
+        year: 2027,
+        releaseDate: '2027-07-17',
+        userCount: 28,
+        readyCount: 0,
+        bestQuality: 'Unreleased',
       },
     ],
     pollResults: {
@@ -278,6 +308,80 @@ describe('Admin Analytics Dashboard Components', () => {
     expect(React.isValidElement(el)).toBe(true);
     expect(el.props.eventsBreakdown).toEqual([]);
     expect(el.props.recentEvents).toEqual([]);
+  });
+
+  test('TopUnreleasedMoviesCard renders ranked unreleased movies, expected release date, and empty state', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(TopUnreleasedMoviesCard, {
+        movies: mockAnalyticsData.topUnreleasedMovies,
+      })
+    );
+    expect(html).toContain('Most Tracked Unreleased Movies');
+    expect(html).toContain('The Odyssey');
+    expect(html).toContain('Jul 17, 2027');
+    expect(html).toContain('28');
+    expect(html).toContain('Unreleased');
+
+    const emptyHtml = renderToStaticMarkup(
+      React.createElement(TopUnreleasedMoviesCard, { movies: [] })
+    );
+    expect(emptyHtml).toContain(
+      'No unreleased movies are currently tracked across user watchlists.'
+    );
+  });
+
+  test('NotificationAnalyticsCard renders full-width notification channels and CTR metrics', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(NotificationAnalyticsCard, {
+        notifications: mockAnalyticsData.serviceAdoption.notifications!,
+      })
+    );
+    expect(html).toContain('Automated Notifications &amp; Email Analytics');
+    expect(html).toContain('Email (SMTP)');
+    expect(html).toContain('Telegram Bot');
+    expect(html).toContain('Discord Webhook');
+    expect(html).toContain('30% CTR');
+  });
+
+  test('4-card telemetry and community grid renders 4 direct section cards when asGridItems is true', () => {
+    const gridHtml = renderToStaticMarkup(
+      React.createElement(
+        'div',
+        { className: 'grid grid-cols-1 md:grid-cols-2 gap-6' },
+        React.createElement(EventActivityFeed, {
+          eventsBreakdown: mockAnalyticsData.eventsBreakdown,
+          recentEvents: mockAnalyticsData.recentEvents,
+          asGridItems: true,
+        }),
+        React.createElement(PollFeedbackCard, {
+          totalVotes: mockAnalyticsData.pollResults.totalVotes,
+          breakdown: mockAnalyticsData.pollResults.breakdown,
+          customFeedback: mockAnalyticsData.pollResults.customFeedback,
+          asGridItems: true,
+        })
+      )
+    );
+
+    expect(gridHtml).toContain('Telemetry Events Breakdown');
+    expect(gridHtml).toContain('Live Event Feed');
+    expect(gridHtml).toContain('Community Roadmap Poll');
+    expect(gridHtml).toContain('User Suggestions &amp; Ideas');
+    expect(gridHtml.match(/<section/g)).toHaveLength(4);
+  });
+
+  test('AdminDashboardView gives DailySignupsChart, DailyMoviesAddedChart, and NotificationAnalyticsCard dedicated rows and mounts TopUnreleasedMoviesCard', () => {
+    const viewSource = fs.readFileSync(
+      path.join(__dirname, '../src/views/AdminDashboardView.tsx'),
+      'utf8'
+    );
+    expect(viewSource).not.toMatch(/xl:grid-cols-2[\s\S]{0,160}<DailySignupsChart/);
+    expect(viewSource).not.toMatch(/xl:grid-cols-2[\s\S]{0,160}<NotificationAnalyticsCard/);
+    expect(viewSource).toContain('<DailySignupsChart');
+    expect(viewSource).toContain('<DailyMoviesAddedChart');
+    expect(viewSource).toContain('<NotificationAnalyticsCard');
+    expect(viewSource).toContain('<TopUnreleasedMoviesCard');
+    expect(viewSource).toMatch(/<EventActivityFeed[\s\S]*?asGridItems/);
+    expect(viewSource).toMatch(/<PollFeedbackCard[\s\S]*?asGridItems/);
   });
 
   test('AdminDashboardView instantiates with onBack callback', () => {
