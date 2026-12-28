@@ -62,15 +62,12 @@ describe('Admin Analytics Dashboard Components', () => {
         enabledPercent: 50,
         emailUsers: 14,
         telegramUsers: 5,
-        discordUsers: 4,
-        sentTotal: 80,
+        sentTotal: 70,
         sentEmail: 50,
         sentTelegram: 20,
-        sentDiscord: 10,
-        clickedTotal: 24,
+        clickedTotal: 21,
         clickedEmail: 15,
         clickedTelegram: 6,
-        clickedDiscord: 3,
       },
     },
     topMovies: [
@@ -339,7 +336,6 @@ describe('Admin Analytics Dashboard Components', () => {
     expect(html).toContain('Automated Notifications &amp; Email Analytics');
     expect(html).toContain('Email (SMTP)');
     expect(html).toContain('Telegram Bot');
-    expect(html).toContain('Discord Webhook');
     expect(html).toContain('30% CTR');
   });
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, CheckCircle2, ExternalLink, Mail, MessageSquare, Send } from 'lucide-react';
+import { Bell, CheckCircle2, ExternalLink, Mail, Send } from 'lucide-react';
 import { useNotificationsController } from '../../controllers/useNotificationsController';
 import { Badge, Button, Switch } from '../common';
 
@@ -13,12 +13,9 @@ export const SetupStepNotifications: React.FC = () => {
     isSaving,
     isLinkingTelegram,
     awaitingTelegramLink,
-    discordInput,
-    setDiscordInput,
     loadStatus,
     handleConnectTelegram,
     handleToggleEmail,
-    handleSaveDiscordWebhook,
   } = useNotificationsController();
 
   const isDisabled = !user || isLoading;
@@ -100,42 +97,6 @@ export const SetupStepNotifications: React.FC = () => {
             Receive clean release alerts at{' '}
             <strong className="text-gray-200">{accountEmail || 'your account email'}</strong>.
           </p>
-        </div>
-      </div>
-
-      <div className="bg-[#151824] border border-white/10 rounded-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <MessageSquare size={15} className="text-indigo-400" />
-            <h3 className="text-sm font-bold text-white">Discord Webhook</h3>
-          </div>
-          {preferences.hasDiscordWebhook && (
-            <Badge variant="emerald" size="xs">
-              Saved
-            </Badge>
-          )}
-        </div>
-        <p className="text-xs text-gray-400">
-          Paste a Discord channel webhook URL (<strong>Server Settings → Integrations → Webhooks</strong>).
-        </p>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="url"
-            value={discordInput}
-            onChange={(e) => setDiscordInput(e.target.value)}
-            placeholder="https://discord.com/api/webhooks/..."
-            disabled={isDisabled || isSaving}
-            className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-purple-500/60"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleSaveDiscordWebhook}
-            isLoading={isSaving}
-            disabled={isDisabled || !discordInput.trim()}
-          >
-            Save Webhook
-          </Button>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Mail, MessageSquare, Send, ArrowRight } from 'lucide-react';
+import { Bell, Mail, Send, ArrowRight } from 'lucide-react';
 import { safeStorage } from '../../utils';
 import { Badge, Button, ModalShell } from '../common';
 
@@ -91,17 +91,6 @@ export const NotificationsAnnouncementModal: React.FC<NotificationsAnnouncementM
               <p className="font-semibold text-white">Email Alerts</p>
               <p className="text-gray-400">
                 Toggle Email alerts on using your Stremio account email or any custom address.
-              </p>
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-start gap-2.5">
-            <MessageSquare size={15} className="text-indigo-400 mt-0.5 shrink-0" />
-            <div>
-              <p className="font-semibold text-white">Discord Webhook</p>
-              <p className="text-gray-400">
-                Paste a channel webhook URL from{' '}
-                <strong>Server Settings → Integrations → Webhooks</strong> for rich movie embeds.
               </p>
             </div>
           </div>

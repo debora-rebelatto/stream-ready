@@ -26,9 +26,6 @@ function getNotificationStatus(userId) {
   return {
     settings: {
       notificationsEnabled: Boolean(settings.notificationsEnabled),
-      discordNotificationsEnabled: Boolean(settings.discordNotificationsEnabled),
-      discordWebhookUrl: settings.discordWebhookUrl || null,
-      hasDiscordWebhook: Boolean(settings.hasDiscordWebhook),
       telegramNotificationsEnabled: Boolean(settings.telegramNotificationsEnabled),
       telegramChatId: settings.telegramChatId || null,
       emailNotificationsEnabled: Boolean(settings.emailNotificationsEnabled),
@@ -46,29 +43,11 @@ async function updateNotificationSettings({ userId, settings = {} }) {
   if (settings.notificationsEnabled !== undefined) {
     patch.notificationsEnabled = Boolean(settings.notificationsEnabled);
   }
-  if (settings.discordNotificationsEnabled !== undefined) {
-    patch.discordNotificationsEnabled = Boolean(settings.discordNotificationsEnabled);
-  }
   if (settings.telegramNotificationsEnabled !== undefined) {
     patch.telegramNotificationsEnabled = Boolean(settings.telegramNotificationsEnabled);
   }
   if (settings.emailNotificationsEnabled !== undefined) {
     patch.emailNotificationsEnabled = Boolean(settings.emailNotificationsEnabled);
-  }
-
-  if (settings.discordWebhookUrl !== undefined) {
-    const val = settings.discordWebhookUrl;
-    if (val === null || val === '') {
-      patch.discordWebhookUrl = null;
-    } else if (typeof val === 'string' && !val.includes('••••••') && val !== '********') {
-      if (!notifications.validateDiscordWebhookUrl(val)) {
-        throw createHttpError(
-          'Invalid Discord webhook URL. Expected https://discord.com/api/webhooks/...',
-          400
-        );
-      }
-      patch.discordWebhookUrl = val.trim();
-    }
   }
 
   if (settings.telegramChatId !== undefined) {
@@ -182,7 +161,7 @@ async function handleTelegramWebhook({ body, secretHeader }) {
 
 async function sendTestNotification({ userId, channel, baseUrl }) {
   if (!userId) throw createHttpError('Unauthorized', 401);
-  if (!['telegram', 'discord', 'email'].includes(channel)) {
+  if (!['telegram', 'email'].includes(channel)) {
     throw createHttpError('Invalid notification channel', 400);
   }
 
@@ -195,18 +174,6 @@ async function sendTestNotification({ userId, channel, baseUrl }) {
     }
     return notifications.sendTelegramNotification({
       chatId: raw.telegramChatId,
-      movie: SAMPLE_TEST_MOVIE,
-      appUrl: baseUrl,
-      isTest: true,
-    });
-  }
-
-  if (channel === 'discord') {
-    if (!raw.discordWebhookUrl) {
-      throw createHttpError('Save a Discord webhook URL before sending a test.', 400);
-    }
-    return notifications.sendDiscordNotification({
-      webhookUrl: raw.discordWebhookUrl,
       movie: SAMPLE_TEST_MOVIE,
       appUrl: baseUrl,
       isTest: true,
@@ -238,15 +205,6 @@ async function notifyMovieReady({ userId, movie, baseUrl, skipNotifiedAtWrite = 
     tasks.push(
       notifications.sendTelegramNotification({
         chatId: raw.telegramChatId,
-        movie,
-        appUrl: baseUrl,
-      })
-    );
-  }
-  if (raw.discordNotificationsEnabled && raw.discordWebhookUrl) {
-    tasks.push(
-      notifications.sendDiscordNotification({
-        webhookUrl: raw.discordWebhookUrl,
         movie,
         appUrl: baseUrl,
       })

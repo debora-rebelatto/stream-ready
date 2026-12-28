@@ -20,7 +20,7 @@ export const LANDING_FAQS = [
   },
   {
     q: 'Can I require 4K UHD or Dolby Atmos before getting alerted?',
-    a: 'Yes. In Settings you can set a global target (1080p Full HD or 4K Ultra HD) and audio preference (Any, 5.1+, or Dolby Atmos), or override quality per movie. Alerts via Telegram, Email, or Discord only fire once your threshold is met.',
+    a: 'Yes. In Settings you can set a global target (1080p Full HD or 4K Ultra HD) and audio preference (Any, 5.1+, or Dolby Atmos), or override quality per movie. Alerts via Telegram or Email only fire once your threshold is met.',
   },
   {
     q: 'Do I need Real-Debrid or Torrentio?',

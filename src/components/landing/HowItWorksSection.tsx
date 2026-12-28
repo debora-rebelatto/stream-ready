@@ -20,7 +20,7 @@ const STEPS = [
     accent: 'text-emerald-400',
     title: 'Get alerted & press play on TV',
     description:
-      'The moment a verified clean release lands, receive an alert on Telegram, Discord, or Email and stream directly from your Stremio Home row.',
+      'The moment a verified clean release lands, receive an alert on Telegram or Email and stream directly from your Stremio Home row.',
   },
 ];
 

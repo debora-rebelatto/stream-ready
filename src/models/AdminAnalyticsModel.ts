@@ -45,15 +45,12 @@ export interface ServiceAdoptionMetrics {
     enabledPercent: number;
     emailUsers: number;
     telegramUsers: number;
-    discordUsers: number;
     sentTotal: number;
     sentEmail: number;
     sentTelegram: number;
-    sentDiscord: number;
     clickedTotal: number;
     clickedEmail: number;
     clickedTelegram: number;
-    clickedDiscord: number;
   };
 }
 

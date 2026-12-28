@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Mail, MessageSquare, Send } from 'lucide-react';
+import { Bell, Mail, Send } from 'lucide-react';
 import type { ServiceAdoptionMetrics } from '../../models';
 
 interface NotificationAnalyticsCardProps {
@@ -35,16 +35,6 @@ export const NotificationAnalyticsCard: React.FC<NotificationAnalyticsCardProps>
       users: notifications.telegramUsers,
       sent: notifications.sentTelegram,
       clicked: notifications.clickedTelegram,
-    },
-    {
-      id: 'discord',
-      label: 'Discord Webhook',
-      icon: <MessageSquare size={16} className="text-indigo-300" aria-hidden="true" />,
-      barClass: 'bg-indigo-500',
-      accentText: 'text-indigo-300',
-      users: notifications.discordUsers,
-      sent: notifications.sentDiscord,
-      clicked: notifications.clickedDiscord,
     },
   ];
 
@@ -86,16 +76,11 @@ export const NotificationAnalyticsCard: React.FC<NotificationAnalyticsCardProps>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
+      <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
         {channels.map((ch, idx) => {
           const ctr = calcCtrPercent(ch.clicked, ch.sent);
           const deliveryShare = calcCtrPercent(ch.sent, notifications.sentTotal);
-          const padClass =
-            idx === 0
-              ? 'pb-4 md:pb-0 md:pr-6'
-              : idx === 1
-                ? 'py-4 md:py-0 md:px-6'
-                : 'pt-4 md:pt-0 md:pl-6';
+          const padClass = idx === 0 ? 'pb-4 md:pb-0 md:pr-6' : 'pt-4 md:pt-0 md:pl-6';
 
           return (
             <div key={ch.id} className={`${padClass} space-y-3.5 tabular-nums`}>
