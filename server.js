@@ -5,11 +5,13 @@ const fs = require('fs');
 const { userRepository } = require('./server/repositories');
 const { registerControllers } = require('./server/controllers');
 const { runBackgroundCheck } = require('./server/utils/requestContext');
+const { canaryMiddleware } = require('./server/middleware/canaryMiddleware');
 
 const app = express();
 const PORT = process.env.PORT || 7000;
 
 app.set('trust proxy', 1);
+app.use(canaryMiddleware);
 
 function isAddonOrPublicRoute(reqPath) {
   return (

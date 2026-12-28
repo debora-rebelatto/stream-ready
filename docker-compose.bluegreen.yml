@@ -1,0 +1,52 @@
+services:
+  app-blue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: stream-ready:${BLUE_TAG:-blue}
+    container_name: stream-ready-blue
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 7000
+      RELEASE_SLOT: blue
+      RELEASE_VERSION: ${BLUE_VERSION:-blue-stable}
+      CANARY_PERCENT: 0
+      APP_URL: ${APP_URL:-http://localhost:8080}
+    expose:
+      - "7000"
+    restart: unless-stopped
+
+  app-green:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: stream-ready:${GREEN_TAG:-green}
+    container_name: stream-ready-green
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 7000
+      RELEASE_SLOT: green
+      RELEASE_VERSION: ${GREEN_VERSION:-green-candidate}
+      CANARY_PERCENT: ${CANARY_PERCENT:-10}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+    expose:
+      - "7000"
+    restart: unless-stopped
+
+  router:
+    image: nginx:1.27-alpine
+    container_name: stream-ready-router
+    ports:
+      - "${ROUTER_PORT:-8080}:80"
+    volumes:
+      - ./infra/nginx.bluegreen.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app-blue
+      - app-green
+    restart: unless-stopped
