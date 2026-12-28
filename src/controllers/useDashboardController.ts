@@ -1,13 +1,22 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth, useWatchlist, useToast } from '../context/useAppContext';
-import { systemService, watchlistService, adminService, cinemetaService } from '../services';
-import type { TopMovieMetric, SetupWizardMode, KpiMetrics } from '../models';
+import { usePopularReleasesStore } from '../stores';
+import { systemService, adminService } from '../services';
+import type {
+  DashboardMode,
+  PopularReleaseItem,
+  SetupWizardMode,
+  KpiMetrics,
+  WatchlistItem,
+} from '../models';
 import {
   trackEvent,
   DEFAULT_DASHBOARD_FILTERS,
+  DEFAULT_POPULAR_FILTERS,
   filterWatchlistItems,
   sortWatchlistItems,
   type DashboardFilterState,
+  type WatchlistTab,
 } from '../utils';
 import { isBetaNoticeDismissed } from '../components/feedback';
 import {
@@ -29,75 +38,31 @@ export function useDashboardController() {
     activeCustomListId,
     setActiveCustomListId,
     globalMinQuality,
+    globalMinAudio,
     isLoading: isWatchlistLoading,
-    isCheckingAll,
-    addItem,
+    isWatchlistHydrated,
     removeItem,
-    recheckAll,
   } = useWatchlist();
 
-  const [topMovies, setTopMovies] = useState<TopMovieMetric[]>([]);
-  const [isAddingTopMovieId, setIsAddingTopMovieId] = useState<string | null>(null);
-  const [adminKpis, setAdminKpis] = useState<KpiMetrics | null>(null);
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false);
+  const dashboardMode = usePopularReleasesStore((s) => s.dashboardMode);
+  const setDashboardMode = usePopularReleasesStore((s) => s.setDashboardMode);
+  const popularItems = usePopularReleasesStore((s) => s.popularItems);
+  const popularStats = usePopularReleasesStore((s) => s.popularStats);
+  const lastSyncedAt = usePopularReleasesStore((s) => s.lastSyncedAt);
+  const isLoadingPopular = usePopularReleasesStore((s) => s.isLoadingPopular);
+  const addingPopularIds = usePopularReleasesStore((s) => s.addingPopularIds);
+  const fetchPopularReleases = usePopularReleasesStore((s) => s.fetchPopularReleases);
+  const quickAddPopularMovie = usePopularReleasesStore((s) => s.quickAddPopularMovie);
+  const togglePopularMovieList = usePopularReleasesStore((s) => s.togglePopularMovieList);
 
   useEffect(() => {
-    let isCancelled = false;
-    watchlistService
-      .getTopMovies(3)
-      .then(async (movies) => {
-        if (isCancelled || !Array.isArray(movies)) return;
-
-        setTopMovies(movies);
-
-        const needsEnrichment = movies.some((m) => !m.description);
-        if (needsEnrichment) {
-          const enriched = await Promise.all(
-            movies.map(async (m) => {
-              if (m.description) return m;
-              try {
-                const meta = await cinemetaService.getMeta('movie', m.id);
-                if (meta?.description) {
-                  return {
-                    ...m,
-                    description: meta.description,
-                    genres: m.genres && m.genres.length > 0 ? m.genres : meta.genres,
-                    poster: m.poster || meta.poster,
-                    year: m.year || meta.year,
-                  };
-                }
-              } catch (err) {
-                console.warn(`[useDashboardController] Failed to enrich metadata for ${m.id}:`, err);
-              }
-              return m;
-            })
-          );
-          if (!isCancelled) {
-            setTopMovies(enriched);
-          }
-        }
-      })
-      .catch((err) => {
-        console.warn('[useDashboardController] Failed to fetch top movies:', err);
-      });
-    return () => {
-      isCancelled = true;
-    };
-  }, []);
-
-  const userMovieIdSet = useMemo(() => {
-    return new Set((items || []).map((i) => i.id));
-  }, [items]);
-
-  const handleQuickAddTopMovie = async (movie: TopMovieMetric) => {
-    if (!movie || !movie.id) return;
-    setIsAddingTopMovieId(movie.id);
-    try {
-      await addItem(movie.id, 'manual');
-    } finally {
-      setIsAddingTopMovieId(null);
+    if (user && usePopularReleasesStore.getState().popularItems.length > 0) {
+      void fetchPopularReleases();
     }
-  };
+  }, [user, globalMinQuality, globalMinAudio, fetchPopularReleases]);
+
+  const [adminKpis, setAdminKpis] = useState<KpiMetrics | null>(null);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false);
 
   const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
   const [currentView, setCurrentView] = useState<'dashboard' | 'settings' | 'admin'>(() => {
@@ -163,16 +128,27 @@ export function useDashboardController() {
       return;
     }
     const userKey = user.id || user.email;
+    if (!isWatchlistHydrated || isWatchlistLoading) {
+      return;
+    }
     if (
       !isUserOnboardingCompleted(user) &&
       completedInSessionUserId !== userKey &&
-      items.length === 0 &&
-      !isWatchlistLoading
+      items.length === 0
     ) {
       setSetupWizardMode('first-login');
       setIsSetupWizardOpen(true);
+    } else if (setupWizardMode === 'first-login' && isUserOnboardingCompleted(user)) {
+      setIsSetupWizardOpen(false);
     }
-  }, [user, completedInSessionUserId, items.length, isWatchlistLoading]);
+  }, [
+    user,
+    completedInSessionUserId,
+    items.length,
+    isWatchlistLoading,
+    isWatchlistHydrated,
+    setupWizardMode,
+  ]);
 
   useEffect(() => {
     if (!user) return;
@@ -355,46 +331,102 @@ export function useDashboardController() {
   };
 
   const [filters, setFilters] = useState<DashboardFilterState>(DEFAULT_DASHBOARD_FILTERS);
+  const [popularTab, setPopularTab] = useState<WatchlistTab>('all');
+  const [popularFilters, setPopularFilters] = useState<DashboardFilterState>(
+    DEFAULT_POPULAR_FILTERS
+  );
+
+  const mergedPopularItems = useMemo<PopularReleaseItem[]>(() => {
+    const personalById = new Map((items || []).map((i) => [i.id, i]));
+    return (popularItems || []).map((release) => {
+      const personal = personalById.get(release.id);
+      if (!personal) {
+        return {
+          ...release,
+          isInWatchlist: false,
+          customLists: [],
+        };
+      }
+      return {
+        ...release,
+        isInWatchlist: true,
+        customLists: Array.isArray(personal.customLists) ? personal.customLists : [],
+        isWatched: Boolean(personal.isWatched),
+        watchedAt: personal.watchedAt || null,
+        computed: personal.computed ?? release.computed,
+      };
+    });
+  }, [popularItems, items]);
+
+  const isPopularMode = dashboardMode === 'popular';
+  const activeTab: WatchlistTab = isPopularMode ? popularTab : currentTab;
+  const activeFilters = isPopularMode ? popularFilters : filters;
+  const activeStats = isPopularMode ? popularStats : stats;
 
   const updateFilter = <K extends keyof DashboardFilterState>(
     key: K,
     value: DashboardFilterState[K]
   ) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
+    if (isPopularMode) {
+      setPopularFilters((prev) => ({ ...prev, [key]: value }));
+    } else {
+      setFilters((prev) => ({ ...prev, [key]: value }));
+    }
     if (key === 'sortBy') {
       trackEvent('sort_changed', { sortBy: String(value) });
     }
   };
 
   const handleTabChange = (tab: typeof currentTab) => {
-    setCurrentTab(tab);
+    if (isPopularMode) {
+      setPopularTab(tab);
+    } else {
+      setCurrentTab(tab);
+    }
     trackEvent('filter_tab_switched', { tab });
   };
 
-  const filtered = filterWatchlistItems(items, {
-    currentTab,
-    activeCustomListId,
-    selectedQuality: filters.selectedQuality,
-    selectedAudio: filters.selectedAudio,
-    includeWatchedInAll: filters.includeWatchedInAll,
-    searchQuery: filters.searchQuery,
+  const filtered = filterWatchlistItems(isPopularMode ? mergedPopularItems : items, {
+    currentTab: activeTab,
+    activeCustomListId: isPopularMode ? null : activeCustomListId,
+    selectedQuality: activeFilters.selectedQuality,
+    selectedAudio: activeFilters.selectedAudio,
+    includeWatchedInAll: activeFilters.includeWatchedInAll,
+    searchQuery: activeFilters.searchQuery,
   });
 
-  const sorted = sortWatchlistItems(filtered, filters.sortBy);
+  const sorted = sortWatchlistItems(filtered, activeFilters.sortBy);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [currentTab, activeCustomListId, filters, itemsPerPage]);
+  }, [dashboardMode, activeTab, activeCustomListId, activeFilters, itemsPerPage]);
 
   const hasActiveFilters =
-    filters.searchQuery !== '' ||
-    (currentTab !== 'watched' && filters.selectedQuality !== 'all') ||
-    (currentTab !== 'watched' && filters.selectedAudio !== 'all') ||
-    filters.sortBy !== 'added_desc' ||
-    (currentTab === 'all' && !filters.includeWatchedInAll);
+    activeFilters.searchQuery !== '' ||
+    (activeTab !== 'watched' && activeFilters.selectedQuality !== 'all') ||
+    (activeTab !== 'watched' && activeFilters.selectedAudio !== 'all') ||
+    activeFilters.sortBy !== (isPopularMode ? 'popularity_desc' : 'added_desc') ||
+    (!isPopularMode && activeTab === 'all' && !activeFilters.includeWatchedInAll);
 
   const clearFilters = () => {
-    setFilters(DEFAULT_DASHBOARD_FILTERS);
+    if (isPopularMode) {
+      setPopularFilters(DEFAULT_POPULAR_FILTERS);
+    } else {
+      setFilters(DEFAULT_DASHBOARD_FILTERS);
+    }
+  };
+
+  const handleSwitchDashboardMode = (mode: DashboardMode) => {
+    setDashboardMode(mode);
+    setCurrentPage(1);
+  };
+
+  const handleQuickAddPopular = (movie: WatchlistItem) => {
+    void quickAddPopularMovie(movie as PopularReleaseItem);
+  };
+
+  const handleTogglePopularList = (movie: WatchlistItem, listId: string) => {
+    void togglePopularMovieList(movie as PopularReleaseItem, listId);
   };
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / itemsPerPage));
@@ -421,9 +453,7 @@ export function useDashboardController() {
     activeCustomListId,
     setActiveCustomListId,
     globalMinQuality,
-    isWatchlistLoading,
-    isCheckingAll,
-    recheckAll,
+    isWatchlistLoading: isWatchlistLoading || !isWatchlistHydrated,
     isInstallGuideOpen,
     setIsInstallGuideOpen,
     currentView,
@@ -457,17 +487,23 @@ export function useDashboardController() {
     setIsDeleteAccountOpen,
     isDeletingAccount,
     handleConfirmDeleteAccount,
-    filters,
+    filters: activeFilters,
     updateFilter,
     handleTabChange,
     sorted,
     hasActiveFilters,
     clearFilters,
+    dashboardMode,
+    handleSwitchDashboardMode,
+    activeTab,
+    activeStats,
+    popularStats,
+    lastSyncedAt,
+    isLoadingPopular,
+    addingPopularIds,
+    handleQuickAddPopular,
+    handleTogglePopularList,
     activeList,
-    topMovies,
-    isAddingTopMovieId,
-    handleQuickAddTopMovie,
-    userMovieIdSet,
     adminKpis,
     isAdminUnlocked,
     isSetupWizardOpen,

@@ -1,5 +1,7 @@
 import React from 'react';
+import { renderToString } from 'react-dom/server';
 import {
+  OnboardingCallout,
   ONBOARDING_DISMISS_KEY,
   FirstTimeSetupModal,
   NotificationsAnnouncementModal,
@@ -17,6 +19,12 @@ import {
   isUserOnboardingCompleted,
   resolveStepActionTaken,
 } from '../src/controllers';
+import {
+  useAuthStore,
+  usePopularReleasesStore,
+  useWatchlistStore,
+} from '../src/stores';
+import { watchlistService } from '../src/services';
 import { CURATED_RECOMMENDED_MOVIES } from '../src/utils';
 
 describe('OnboardingCallout logic & starter recommendations', () => {
@@ -226,6 +234,57 @@ describe('OnboardingCallout logic & starter recommendations', () => {
       markNotificationsAnnouncementSeen('user-1');
       expect(hasSeenNotificationsAnnouncement('user-1')).toBe(true);
       expect(hasSeenNotificationsAnnouncement('user-2')).toBe(false);
+    });
+
+    it('prevents OnboardingCallout ("Activate your Stremio Watchlist") from flashing before initial watchlist hydration on login', async () => {
+      usePopularReleasesStore.setState({ dashboardMode: 'watchlist' });
+      useAuthStore.setState({
+        user: { id: 'non-admin-user', email: 'member@example.com', isAdmin: false },
+        isLoadingAuth: false,
+      });
+      // Immediately after login, before refreshWatchlist() runs: items=[], isLoadingList=false, loadedForUserId=null
+      useWatchlistStore.setState({
+        items: [],
+        isLoadingList: false,
+        loadedForUserId: null,
+      });
+
+      const unhydratedHtml = renderToString(React.createElement(OnboardingCallout));
+      expect(unhydratedHtml).toBe('');
+
+      // Once refreshWatchlist() resolves with existing items for this user, callout stays hidden
+      const getWatchlistSpy = jest.spyOn(watchlistService, 'getWatchlist').mockResolvedValue({
+        items: [
+          {
+            id: 'tt0133093',
+            name: 'The Matrix',
+            type: 'movie',
+            has1080pPlus: true,
+            bestQuality: '1080p FHD',
+            streamCount: 5,
+          },
+        ],
+        stats: { total: 1, ready: 1, pending: 0, unreleased: 0, watched: 0 },
+      });
+
+      try {
+        await useWatchlistStore.getState().refreshWatchlist();
+        expect(useWatchlistStore.getState().loadedForUserId).toBe('non-admin-user');
+
+        const hydratedWithItemsHtml = renderToString(React.createElement(OnboardingCallout));
+        expect(hydratedWithItemsHtml).toBe('');
+
+        // If a hydrated user genuinely has 0 items in watchlist mode, callout renders steadily
+        useWatchlistStore.setState({
+          items: [],
+          isLoadingList: false,
+          loadedForUserId: 'non-admin-user',
+        });
+        const hydratedEmptyHtml = renderToString(React.createElement(OnboardingCallout));
+        expect(hydratedEmptyHtml).toContain('Activate your Stremio Watchlist in 1 Click');
+      } finally {
+        getWatchlistSpy.mockRestore();
+      }
     });
   });
 });

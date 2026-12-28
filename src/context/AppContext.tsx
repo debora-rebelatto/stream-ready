@@ -3,6 +3,7 @@ import {
   useAuthStore,
   useWatchlistStore,
   useCustomListStore,
+  usePopularReleasesStore,
 } from '../stores';
 
 /**
@@ -15,6 +16,8 @@ export const AppInitializer: React.FC<{ children: React.ReactNode }> = ({ childr
   const fetchCuratedLists = useCustomListStore((s) => s.fetchCuratedLists);
   const fetchCustomLists = useCustomListStore((s) => s.fetchCustomLists);
   const refreshWatchlist = useWatchlistStore((s) => s.refreshWatchlist);
+  const fetchPopularReleases = usePopularReleasesStore((s) => s.fetchPopularReleases);
+  const clearPopularReleasesState = usePopularReleasesStore((s) => s.clearPopularReleasesState);
 
   useEffect(() => {
     checkAuth();
@@ -25,8 +28,11 @@ export const AppInitializer: React.FC<{ children: React.ReactNode }> = ({ childr
     if (user) {
       refreshWatchlist();
       fetchCustomLists();
+      fetchPopularReleases();
+    } else {
+      clearPopularReleasesState();
     }
-  }, [user, refreshWatchlist, fetchCustomLists]);
+  }, [user, refreshWatchlist, fetchCustomLists, fetchPopularReleases, clearPopularReleasesState]);
 
   return <>{children}</>;
 };

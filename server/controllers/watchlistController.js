@@ -43,14 +43,6 @@ async function getTrendingHandler(req, res) {
   }
 }
 
-async function getTopMoviesHandler(req, res) {
-  try {
-    res.json({ success: true, movies: await watchlistOperationService.getTopCommunityMovies(req.query.limit) });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-}
-
 async function addItemHandler(req, res) {
   try {
     const { authKey, userId } = await getRequestUser(req);
@@ -65,6 +57,7 @@ async function addItemHandler(req, res) {
       userId,
       id: req.body?.id,
       type: req.body?.type,
+      customLists: req.body?.customLists,
       baseUrl: getBaseUrl(req),
     });
     return res.json(result);
@@ -84,17 +77,6 @@ async function checkSingleItemHandler(req, res) {
       id: req.params.id,
     });
     return res.json(result);
-  } catch (err) {
-    return sendControllerError(res, err);
-  }
-}
-
-async function checkAllItemsHandler(req, res) {
-  try {
-    const { userId } = await getRequestUser(req);
-    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-    const { forceAll = true } = req.body || {};
-    return res.json(await watchlistOperationService.recheckAllMovies({ userId, forceAll }));
   } catch (err) {
     return sendControllerError(res, err);
   }
@@ -206,10 +188,8 @@ function registerWatchlistRoutes(app) {
   app.get('/api/items', getItemsHandler);
   app.get('/api/search', searchMoviesHandler);
   app.get('/api/trending', getTrendingHandler);
-  app.get('/api/top-movies', getTopMoviesHandler);
   app.post('/api/items', addItemHandler);
   app.post('/api/check/:id', checkSingleItemHandler);
-  app.post('/api/check-all', checkAllItemsHandler);
   app.delete('/api/items/:id', deleteItemHandler);
   app.post('/api/items/:id/watched', toggleWatchedHandler);
   app.post('/api/items/sync-watched', syncWatchedHandler);

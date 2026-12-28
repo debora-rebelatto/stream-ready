@@ -1,7 +1,12 @@
 import { getAuthHeaders } from './httpClient';
 import { safeStorage } from './safeStorage';
 
-export type EventSource = 'search' | 'recommendations' | 'curated_list' | 'manual';
+export type EventSource =
+  | 'search'
+  | 'recommendations'
+  | 'curated_list'
+  | 'popular_releases'
+  | 'manual';
 export type AddonActionLocation =
   | 'navbar'
   | 'landing_page'
@@ -24,11 +29,11 @@ export interface EventDataMap {
   addon_install_clicked: { location: AddonActionLocation };
   search_query_performed: { resultsCount: number };
   filter_tab_switched: { tab: string };
+  dashboard_mode_switched: { mode: 'popular' | 'watchlist' };
   sort_changed: { sortBy: string };
   quality_setting_updated: { minQuality: string; scope?: 'global' };
   audio_setting_updated: { minAudio: string; scope?: 'global' };
   sync_setting_updated: { setting: string; enabled: boolean };
-  recheck_all_triggered: { totalItems?: number; newlyReady?: number };
   custom_list_created: { listName: string };
   curated_list_added: { listName: string; addedMoviesCount?: number };
   auth_login_success: { method: 'credentials' | 'authKey' };

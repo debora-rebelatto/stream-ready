@@ -8,6 +8,7 @@ import type {
   ToastMessage,
   CustomList,
   CuratedList,
+  DashboardMode,
 } from '../models';
 import {
   useAuthStore,
@@ -15,6 +16,7 @@ import {
   useCustomListStore,
   useSettingsStore,
   useToastStore,
+  usePopularReleasesStore,
 } from '../stores';
 
 export interface AuthContextType {
@@ -60,18 +62,18 @@ export interface WatchlistContextType {
   syncPreviouslyWatched: boolean;
   setSyncPreviouslyWatched: (enabled: boolean) => Promise<void>;
   isLoading: boolean;
-  isCheckingAll: boolean;
+  isWatchlistHydrated: boolean;
   refreshWatchlist: () => Promise<void>;
   addItem: (
     id: string,
-    source?: 'search' | 'recommendations' | 'curated_list' | 'manual'
+    source?: 'search' | 'recommendations' | 'curated_list' | 'popular_releases' | 'manual',
+    customLists?: string[]
   ) => Promise<boolean>;
   removeItem: (id: string, name: string) => Promise<boolean>;
   markWatched: (id: string, watched: boolean) => Promise<void>;
   syncWatchedFromStremio: () => Promise<void>;
   isSyncingWatched: boolean;
   recheckItem: (id: string) => Promise<void>;
-  recheckAll: () => Promise<void>;
 }
 
 export interface ToastContextType {
@@ -86,6 +88,7 @@ export const WatchlistContext = createContext<WatchlistContextType | null>(null)
 export const ToastContext = createContext<ToastContextType | null>(null);
 
 function isReactActive(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     const internals =
       (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE ||
@@ -129,6 +132,12 @@ export const useAuth = (): AuthContextType => {
   return authState;
 };
 
+export const useDashboardMode = (): DashboardMode => {
+  return isReactActive()
+    ? usePopularReleasesStore((s) => s.dashboardMode)
+    : usePopularReleasesStore.getState().dashboardMode;
+};
+
 /**
  * Backward-compatible facade for useToast() backed by atomic useToastStore
  */
@@ -158,6 +167,12 @@ export const useToast = (): ToastContextType => {
 export const useWatchlist = (): WatchlistContextType => {
   const inReact = isReactActive();
 
+  const currentUserKey = inReact
+    ? useAuthStore((s) => (s.user ? s.user.id || s.user.email : null))
+    : useAuthStore.getState().user
+      ? useAuthStore.getState().user!.id || useAuthStore.getState().user!.email
+      : null;
+
   const watchlistSlice = inReact
     ? useWatchlistStore(
         useShallow((s) => ({
@@ -166,14 +181,13 @@ export const useWatchlist = (): WatchlistContextType => {
           currentTab: s.currentTab,
           setCurrentTab: s.setCurrentTab,
           isLoading: s.isLoadingList,
-          isCheckingAll: s.isCheckingAll,
+          loadedForUserId: s.loadedForUserId,
           isSyncingWatched: s.isSyncingWatched,
           refreshWatchlist: s.refreshWatchlist,
           addItem: s.addItem,
           removeItem: s.removeItem,
           markWatched: s.markWatched,
           recheckItem: s.recheckItem,
-          recheckAll: s.recheckAll,
           syncWatchedFromStremio: s.syncWatchedFromStremio,
         }))
       )
@@ -183,16 +197,19 @@ export const useWatchlist = (): WatchlistContextType => {
         currentTab: useWatchlistStore.getState().currentTab,
         setCurrentTab: useWatchlistStore.getState().setCurrentTab,
         isLoading: useWatchlistStore.getState().isLoadingList,
-        isCheckingAll: useWatchlistStore.getState().isCheckingAll,
+        loadedForUserId: useWatchlistStore.getState().loadedForUserId,
         isSyncingWatched: useWatchlistStore.getState().isSyncingWatched,
         refreshWatchlist: useWatchlistStore.getState().refreshWatchlist,
         addItem: useWatchlistStore.getState().addItem,
         removeItem: useWatchlistStore.getState().removeItem,
         markWatched: useWatchlistStore.getState().markWatched,
         recheckItem: useWatchlistStore.getState().recheckItem,
-        recheckAll: useWatchlistStore.getState().recheckAll,
         syncWatchedFromStremio: useWatchlistStore.getState().syncWatchedFromStremio,
       };
+
+  const isWatchlistHydrated =
+    !currentUserKey ||
+    (!watchlistSlice.isLoading && watchlistSlice.loadedForUserId === currentUserKey);
 
   const customListSlice = inReact
     ? useCustomListStore(
@@ -256,8 +273,11 @@ export const useWatchlist = (): WatchlistContextType => {
         setSyncPreviouslyWatched: useSettingsStore.getState().setSyncPreviouslyWatched,
       };
 
+  const { loadedForUserId: _loadedForUserId, ...publicWatchlistSlice } = watchlistSlice;
+
   return {
-    ...watchlistSlice,
+    ...publicWatchlistSlice,
+    isWatchlistHydrated,
     ...customListSlice,
     ...settingsSlice,
   };

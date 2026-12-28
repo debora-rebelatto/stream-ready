@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import type { MovieCardStatus, WatchlistItem } from '../../models';
+import type { DashboardMode, MovieCardStatus, PopularReleaseItem, WatchlistItem } from '../../models';
 import {
   formatReleaseDateLabel,
   getMovieComputedStatus,
@@ -12,6 +12,7 @@ import { Badge, ListIcon, type BadgeVariant } from '../common';
 import { MovieCardActionButton } from './MovieCardActionButton';
 import { MovieCardSpecsOverlay } from './MovieCardSpecsOverlay';
 import { MovieCardListMenu } from './MovieCardListMenu';
+import { MovieCardPopularActions } from './MovieCardPopularActions';
 import {
   Trash2,
   Star,
@@ -71,12 +72,24 @@ const FALLBACK_POSTER =
 interface MovieCardProps {
   item: WatchlistItem;
   currentTab?: WatchlistTab;
+  cardMode?: DashboardMode;
+  isAdding?: boolean;
+  onQuickAdd?: (item: WatchlistItem) => void;
+  onToggleListOverride?: (item: WatchlistItem, listId: string) => void;
+  onOpenWatchlist?: () => void;
+  onOpenManageLists?: () => void;
   onDelete: (id: string, name: string) => void;
 }
 
 export const MovieCard: React.FC<MovieCardProps> = ({
   item,
   currentTab: currentTabProp,
+  cardMode = 'watchlist',
+  isAdding = false,
+  onQuickAdd,
+  onToggleListOverride,
+  onOpenWatchlist,
+  onOpenManageLists,
   onDelete,
 }) => {
   const { markWatched, customLists, toggleItemCustomList, currentTab: storeCurrentTab } =
@@ -85,11 +98,17 @@ export const MovieCard: React.FC<MovieCardProps> = ({
 
   const closeListMenu = useCallback(() => setIsListMenuOpen(false), []);
 
+  const isPopularMode = cardMode === 'popular';
+  const isInWatchlist = isPopularMode
+    ? Boolean((item as PopularReleaseItem).isInWatchlist)
+    : true;
   const effectiveTab = currentTabProp ?? storeCurrentTab;
   const computed = getMovieComputedStatus(item);
   const { status, isWatched, isReady, isUnreleased } = computed;
   const isMarkWatchedBlocked = isMovieMarkWatchedBlocked(item);
-  const showWatchButton = isWatched || (!isMarkWatchedBlocked && effectiveTab !== 'unreleased');
+  const showWatchButton =
+    isInWatchlist && (isWatched || (!isMarkWatchedBlocked && effectiveTab !== 'unreleased'));
+  const showDeleteButton = !isPopularMode || isInWatchlist;
   const watchButtonTooltip = getWatchButtonTooltip(item, isWatched, isMarkWatchedBlocked);
   const releaseDateLabel = formatReleaseDateLabel(item.released || item.releaseDate);
   const badgeConfig = MOVIE_STATUS_BADGE_MAP[status];
@@ -181,25 +200,29 @@ export const MovieCard: React.FC<MovieCardProps> = ({
             />
           )}
 
-          <MovieCardActionButton
-            variant={itemLists.length > 0 ? 'purple' : 'neutral'}
-            onClick={handleToggleListMenu}
-            title={
-              itemLists.length > 0
-                ? `In ${itemLists.length} list${itemLists.length > 1 ? 's' : ''}: ${itemLists.map((l) => l.name).join(', ')}`
-                : 'Add to custom list'
-            }
-            aria-label="Organize in custom lists"
-            icon={<Folder size={12} />}
-          />
+          {!isPopularMode && (
+            <MovieCardActionButton
+              variant={itemLists.length > 0 ? 'purple' : 'neutral'}
+              onClick={handleToggleListMenu}
+              title={
+                itemLists.length > 0
+                  ? `In ${itemLists.length} list${itemLists.length > 1 ? 's' : ''}: ${itemLists.map((l) => l.name).join(', ')}`
+                  : 'Add to custom list'
+              }
+              aria-label="Organize in custom lists"
+              icon={<Folder size={12} />}
+            />
+          )}
 
-          <MovieCardActionButton
-            variant="danger"
-            onClick={() => onDelete(item.id, item.name)}
-            title={`Remove ${item.name} from watchlist`}
-            aria-label={`Remove ${item.name}`}
-            icon={<Trash2 size={12} />}
-          />
+          {showDeleteButton && (
+            <MovieCardActionButton
+              variant="danger"
+              onClick={() => onDelete(item.id, item.name)}
+              title={`Remove ${item.name} from watchlist`}
+              aria-label={`Remove ${item.name}`}
+              icon={<Trash2 size={12} />}
+            />
+          )}
         </div>
 
         {/* Bottom Scrim: Compact Resolution + Audio + Hover Source Count */}
@@ -221,7 +244,14 @@ export const MovieCard: React.FC<MovieCardProps> = ({
         isOpen={isListMenuOpen}
         customLists={customLists}
         itemCustomListIds={itemCustomListIds}
-        onToggleList={(listId) => toggleItemCustomList(item.id, listId)}
+        onToggleList={(listId) => {
+          if (onToggleListOverride) {
+            onToggleListOverride(item, listId);
+          } else {
+            toggleItemCustomList(item.id, listId);
+          }
+        }}
+        onOpenManageLists={onOpenManageLists}
         onClose={closeListMenu}
       />
 
@@ -274,6 +304,24 @@ export const MovieCard: React.FC<MovieCardProps> = ({
             </button>
           )}
         </div>
+
+        {isPopularMode && (
+          <MovieCardPopularActions
+            movieName={item.name}
+            isInWatchlist={isInWatchlist}
+            isAdding={isAdding}
+            listsCount={itemLists.length}
+            onQuickAdd={(e) => {
+              e.stopPropagation();
+              onQuickAdd?.(item);
+            }}
+            onToggleListMenu={handleToggleListMenu}
+            onOpenWatchlist={(e) => {
+              e.stopPropagation();
+              onOpenWatchlist?.();
+            }}
+          />
+        )}
       </div>
     </div>
   );

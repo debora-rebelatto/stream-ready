@@ -24,6 +24,21 @@ describe('Lauren Tan Constraint Engineering: Architecture & Invariant Tests', ()
     expect((viewSource.match(/\{setupWizard\}/g) || []).length).toBeGreaterThanOrEqual(2);
     // The inline fallback callout must never overlap the full-screen wizard
     expect(viewSource).toMatch(/!isSetupWizardOpen && <OnboardingCallout \/>/);
+
+    // Both OnboardingCallout ("Activate your Stremio Watchlist in 1 Click") and
+    // useDashboardController's FirstTimeSetupModal trigger MUST wait for per-user
+    // watchlist hydration (`isWatchlistHydrated`) so they never flash open and close
+    // between login (`setUser`) and `refreshWatchlist()` completion.
+    const calloutSource = fs.readFileSync(
+      path.join(__dirname, '../src/components/watchlist/OnboardingCallout.tsx'),
+      'utf8'
+    );
+    const dashboardControllerSource = fs.readFileSync(
+      path.join(__dirname, '../src/controllers/useDashboardController.ts'),
+      'utf8'
+    );
+    expect(calloutSource).toMatch(/isWatchlistHydrated/);
+    expect(dashboardControllerSource).toMatch(/!isWatchlistHydrated \|\| isWatchlistLoading/);
   });
 
   describe('Level 1 & 2: User Persistence & Cache Invariants', () => {
@@ -322,6 +337,9 @@ describe('Lauren Tan Constraint Engineering: Architecture & Invariant Tests', ()
         'watchlist_custom_lists',
         'analytics_events',
         'poll_votes',
+        'popular_releases',
+        'movies',
+        'cron_sync_state',
       ]) {
         expect(schemaSql).toMatch(
           new RegExp(`ALTER TABLE public\\.${table} ENABLE ROW LEVEL SECURITY;`)
@@ -466,6 +484,33 @@ describe('Lauren Tan Constraint Engineering: Architecture & Invariant Tests', ()
       expect(sysInfo.manifestUrl).toMatch(/\/st1\.[^.]+\.[^.]+\/manifest\.json$/);
       expect(sysInfo.manifestUrl).not.toContain(authKey);
       expect(sysInfo.stremioInstallUrl).toMatch(/^stremio:\/\/stremiowatchlist\.vercel\.app\/st1\./);
+    });
+
+    it('enforces canonical movies table RPCs and set-based batching in cron background checks', () => {
+      const schemaSql = fs.readFileSync(
+        path.join(__dirname, '..', 'supabase_schema.sql'),
+        'utf8'
+      );
+      for (const fnSig of [
+        'public\\.get_cached_movies\\(TEXT\\[\\]\\)',
+        'public\\.bulk_upsert_movies\\(JSONB\\)',
+        'public\\.bulk_mark_items_notified\\(JSONB\\)',
+      ]) {
+        expect(schemaSql).toMatch(
+          new RegExp(`REVOKE ALL ON FUNCTION ${fnSig} FROM PUBLIC, anon, authenticated;`)
+        );
+        expect(schemaSql).toMatch(
+          new RegExp(`GRANT EXECUTE ON FUNCTION ${fnSig} TO service_role;`)
+        );
+      }
+
+      const reqCtxSource = fs.readFileSync(
+        path.join(__dirname, '..', 'server', 'utils', 'requestContext.js'),
+        'utf8'
+      );
+      expect(reqCtxSource).toMatch(/db\.bulkUpsertMovies\(/);
+      expect(reqCtxSource).toMatch(/db\.bulkMarkItemsNotified\(/);
+      expect(reqCtxSource).toMatch(/runCronPopularReleasesSync\(\{\s*sharedQualityCache,?\s*\}\)/);
     });
   });
 });

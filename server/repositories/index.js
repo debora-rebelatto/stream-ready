@@ -4,6 +4,7 @@ const { customListRepository } = require('./customListRepository');
 const { pollRepository } = require('./pollRepository');
 const { analyticsRepository } = require('./analyticsRepository');
 const { adminRepository } = require('./adminRepository');
+const { popularReleasesRepository } = require('./popularReleasesRepository');
 
 module.exports = {
   userRepository,
@@ -12,4 +13,5 @@ module.exports = {
   pollRepository,
   analyticsRepository,
   adminRepository,
+  popularReleasesRepository,
 };

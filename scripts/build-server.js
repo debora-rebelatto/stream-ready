@@ -14,6 +14,7 @@ const mapping = {
   'userDataService.ts': 'userData.js',
   'curatedListsService.ts': 'curatedLists.js',
   'tmdbService.ts': 'tmdb.js',
+  'popularReleasesService.ts': 'popularReleases.js',
   'adminAnalyticsService.ts': 'adminAnalytics.js',
   'notificationService.ts': 'notifications.js',
   'sessionService.ts': 'session.js',

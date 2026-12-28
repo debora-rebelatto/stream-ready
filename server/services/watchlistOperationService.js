@@ -1,6 +1,6 @@
-const { userRepository, watchlistRepository } = require('../repositories');
-const { checkMovieQuality } = require('../../lib/qualityChecker');
-const { searchMovies, getMeta } = require('../../lib/cinemeta');
+const { userRepository, watchlistRepository, customListRepository } = require('../repositories');
+const qualityChecker = require('../../lib/qualityChecker');
+const cinemeta = require('../../lib/cinemeta');
 const { getAccountWatchlist } = require('../../lib/stremioAuth');
 const tmdb = require('../../lib/tmdb');
 const {
@@ -16,9 +16,12 @@ async function restoreCloudWatchlistIfEmpty(authKey, userId, logPrefix = 'watchl
   try {
     const cloudItems = await getAccountWatchlist(authKey);
     if (Array.isArray(cloudItems) && cloudItems.length > 0) {
-      for (const it of cloudItems) {
-        if (!watchlistRepository.getItem(it.id, userId)) {
-          await watchlistRepository.addItem(it, userId);
+      const missing = cloudItems.filter((it) => it && it.id && !watchlistRepository.getItem(it.id, userId));
+      if (missing.length > 0) {
+        if (typeof watchlistRepository.addItemsBatch === 'function') {
+          await watchlistRepository.addItemsBatch(missing, userId);
+        } else {
+          for (const it of missing) await watchlistRepository.addItem(it, userId);
         }
       }
     }
@@ -87,7 +90,7 @@ async function listUserItems({ authKey, userId, filter, tab, listId }) {
 
 async function searchMovieCatalog(query = '') {
   if (!String(query).trim()) return [];
-  const results = await searchMovies(query);
+  const results = await cinemeta.searchMovies(query);
   return (results || []).filter((item) => !item.type || item.type === 'movie');
 }
 
@@ -96,35 +99,25 @@ async function getTrendingMovies(rawLimit) {
   return tmdb.getTrendingMovies(limit);
 }
 
-async function getTopCommunityMovies(rawLimit) {
-  const limit = Math.min(Math.max(parseInt(rawLimit, 10) || 3, 1), 20);
-  const topMovies = await watchlistRepository.getTopCommunityMovies(limit);
-
-  return Promise.all(
-    topMovies.map(async (movie) => {
-      if (movie.description && movie.genres && movie.genres.length > 0) {
-        return movie;
-      }
-      try {
-        const meta = await getMeta('movie', movie.id);
-        if (meta) {
-          return {
-            ...movie,
-            description: movie.description || meta.description || '',
-            genres: movie.genres && movie.genres.length > 0 ? movie.genres : (meta.genres || []),
-            poster: movie.poster || meta.poster || '',
-            year: movie.year || meta.year || '',
-          };
-        }
-      } catch (err) {
-        console.warn(`[getTopCommunityMovies] Failed to enrich metadata for ${movie.id}:`, err.message);
-      }
-      return movie;
-    })
-  );
+function sanitizeCustomListIds(userId, rawCustomLists) {
+  if (!Array.isArray(rawCustomLists) || rawCustomLists.length === 0) {
+    return [];
+  }
+  const userLists = customListRepository.getCustomLists(userId) || [];
+  const validIds = new Set(userLists.map((l) => l.id));
+  const unique = [];
+  const seen = new Set();
+  for (const id of rawCustomLists) {
+    const clean = typeof id === 'string' ? id.trim() : '';
+    if (clean && validIds.has(clean) && !seen.has(clean)) {
+      seen.add(clean);
+      unique.push(clean);
+    }
+  }
+  return unique;
 }
 
-async function addMovieToWatchlist({ authKey, userId, id, type = 'movie', baseUrl }) {
+async function addMovieToWatchlist({ authKey, userId, id, type = 'movie', customLists, baseUrl }) {
   if (type === 'series') {
     const err = new Error('Only movies are supported. Series cannot be added.');
     err.statusCode = 400;
@@ -142,8 +135,25 @@ async function addMovieToWatchlist({ authKey, userId, id, type = 'movie', baseUr
     normalizedId = imdbMatch[0];
   }
 
+  const validListIds = sanitizeCustomListIds(userId, customLists);
   const existing = watchlistRepository.getItem(normalizedId, userId);
   if (existing) {
+    if (validListIds.length > 0) {
+      const mergedLists = Array.from(
+        new Set([...(Array.isArray(existing.customLists) ? existing.customLists : []), ...validListIds])
+      );
+      const updated = await customListRepository.setItemCustomLists(userId, normalizedId, mergedLists);
+      if (baseUrl) {
+        syncAddonUrlWithAccount(authKey, baseUrl, userId).catch(() => {});
+      }
+      return {
+        success: true,
+        item: enrichItemForUser(updated || existing, userId),
+        stats: watchlistRepository.getStats(userId),
+        message: 'Item updated with selected list(s)',
+      };
+    }
+
     return {
       success: true,
       item: enrichItemForUser(existing, userId),
@@ -152,29 +162,71 @@ async function addMovieToWatchlist({ authKey, userId, id, type = 'movie', baseUr
     };
   }
 
-  const meta = await getMeta('movie', normalizedId);
-  if (!meta || (meta.type && meta.type !== 'movie')) {
-    const err = new Error('Only movies are supported. Series cannot be added.');
-    err.statusCode = 400;
-    throw err;
+  const cachedMap =
+    typeof watchlistRepository.getCachedMovies === 'function'
+      ? await watchlistRepository.getCachedMovies([normalizedId])
+      : new Map();
+  const cachedMovie = cachedMap.get(normalizedId) || null;
+
+  let meta;
+  let reusedCompleteMetadata = false;
+  if (cachedMovie && cachedMovie.hasCompleteMetadata && cachedMovie.releaseDate) {
+    meta = {
+      id: normalizedId,
+      type: 'movie',
+      name: cachedMovie.name,
+      year: cachedMovie.year,
+      released: cachedMovie.releaseDate,
+      poster: cachedMovie.poster,
+      banner: '',
+      description: '',
+      imdbRating: '',
+    };
+    reusedCompleteMetadata = true;
+  } else {
+    meta = await cinemeta.getMeta('movie', normalizedId);
+    if (!meta || (meta.type && meta.type !== 'movie')) {
+      const err = new Error('Only movies are supported. Series cannot be added.');
+      err.statusCode = 400;
+      throw err;
+    }
   }
 
-  const quality = await checkMovieQuality(normalizedId, 'movie', meta.name, meta.year);
+  let qualityPatch;
+  let skipMovieUpsert = false;
+  if (cachedMovie && cachedMovie.isFresh) {
+    qualityPatch = {
+      has1080pPlus: Boolean(cachedMovie.has1080pPlus),
+      bestQuality: cachedMovie.bestQuality || 'Pending',
+      hasAtmos: Boolean(cachedMovie.hasAtmos),
+      audioFormat: cachedMovie.audioFormat || '',
+      streamCount: Number(cachedMovie.streamCount || 0),
+      lastChecked: cachedMovie.lastChecked,
+      ...(cachedMovie.readyAt ? { readyAt: cachedMovie.readyAt } : {}),
+      ...(cachedMovie.releaseDate ? { releaseDate: cachedMovie.releaseDate } : {}),
+    };
+    skipMovieUpsert = reusedCompleteMetadata;
+  } else {
+    const quality = await qualityChecker.checkMovieQuality(normalizedId, 'movie', meta.name, meta.year);
+    qualityPatch = buildQualityPatch(quality);
+  }
 
   const saved = await watchlistRepository.addItem(
     {
-      id: meta.id,
+      id: meta.id || normalizedId,
       type: 'movie',
       name: meta.name,
       year: meta.year,
-      releaseDate: meta.released || null,
+      releaseDate: meta.released || cachedMovie?.releaseDate || null,
       poster: meta.poster,
       banner: meta.banner || '',
       description: meta.description || '',
       imdbRating: meta.imdbRating ? String(meta.imdbRating) : '',
-      ...buildQualityPatch(quality),
+      customLists: validListIds,
+      ...qualityPatch,
     },
-    userId
+    userId,
+    { skipMovieUpsert }
   );
 
   if (baseUrl) {
@@ -202,7 +254,29 @@ async function backfillMissingReleaseDates(userId) {
 
   let budgetTimer;
   try {
-    const work = Promise.all(candidates.map((item) => resolveMissingReleaseDate(item, userId)));
+    const work = (async () => {
+      const resolvedMovies = [];
+
+      await Promise.all(
+        candidates.map(async (item) => {
+          try {
+            const meta = await cinemeta.getMeta(item.type || 'movie', item.id);
+            const releaseDate = meta?.released || meta?.releaseDate || null;
+            if (releaseDate) {
+              item.releaseDate = releaseDate;
+              resolvedMovies.push({ ...item, releaseDate });
+            }
+          } catch (err) {
+            console.warn(`[Watchlist] Release date lookup skipped for ${item.id}:`, err?.message || err);
+          }
+        })
+      );
+
+      if (resolvedMovies.length > 0 && typeof watchlistRepository.bulkUpsertMovies === 'function') {
+        await watchlistRepository.bulkUpsertMovies(resolvedMovies);
+      }
+    })();
+
     const budget = new Promise((resolve) => {
       budgetTimer = setTimeout(resolve, LIST_BACKFILL_BUDGET_MS);
       if (budgetTimer && typeof budgetTimer.unref === 'function') {
@@ -218,7 +292,7 @@ async function backfillMissingReleaseDates(userId) {
 async function resolveMissingReleaseDate(item, userId) {
   if (!item || item.releaseDate || item.released) return item;
   try {
-    const meta = await getMeta(item.type || 'movie', item.id);
+    const meta = await cinemeta.getMeta(item.type || 'movie', item.id);
     const releaseDate = meta?.released || meta?.releaseDate || null;
     if (releaseDate) {
       return (
@@ -237,7 +311,7 @@ async function resolveMissingReleaseDate(item, userId) {
 async function fetchMissingMetaSafe(item) {
   if (!item || item.releaseDate || item.released) return null;
   try {
-    return await getMeta(item.type || 'movie', item.id);
+    return await cinemeta.getMeta(item.type || 'movie', item.id);
   } catch {
     return null;
   }
@@ -254,7 +328,7 @@ async function recheckSingleMovie({ userId, id }) {
   const criteria = getUserCriteria(userId);
   const wasReady = watchlistRepository.isItemReady(item, criteria);
   const [quality, meta] = await Promise.all([
-    checkMovieQuality(id, item.type || 'movie', item.name, item.year),
+    qualityChecker.checkMovieQuality(id, item.type || 'movie', item.name, item.year),
     fetchMissingMetaSafe(item),
   ]);
   const patch = buildQualityPatch(quality);
@@ -269,43 +343,6 @@ async function recheckSingleMovie({ userId, id }) {
     success: true,
     item: enriched,
     becameReady: !wasReady && Boolean(enriched?.computed?.isReady),
-    stats: watchlistRepository.getStats(userId),
-  };
-}
-
-async function recheckAllMovies({ userId, forceAll = true }) {
-  const criteria = getUserCriteria(userId);
-  let items = watchlistRepository.getItems(userId).filter((i) => !i.isWatched);
-  if (forceAll === false) {
-    items = items.filter((i) => !watchlistRepository.isItemReady(i, criteria));
-  }
-
-  let newlyReady = 0;
-
-  for (const item of items) {
-    const wasReady = watchlistRepository.isItemReady(item, criteria);
-    const [quality, meta] = await Promise.all([
-      checkMovieQuality(item.id, item.type || 'movie', item.name, item.year),
-      fetchMissingMetaSafe(item),
-    ]);
-    const patch = buildQualityPatch(quality, { includeExtended: true });
-    if (!patch.releaseDate && meta?.released) {
-      patch.releaseDate = meta.released;
-    }
-
-    const updated = await watchlistRepository.updateItem(item.id, patch, userId);
-
-    if (!wasReady && watchlistRepository.isItemReady(updated, criteria)) {
-      newlyReady++;
-    }
-
-    await new Promise((r) => setTimeout(r, 600));
-  }
-
-  return {
-    success: true,
-    checkedCount: items.length,
-    newlyReady,
     stats: watchlistRepository.getStats(userId),
   };
 }
@@ -387,36 +424,80 @@ async function syncClientBatch({ authKey, userId, clientItems, baseUrl }) {
     };
   }
 
-  let added = 0;
+  const pendingQualityLookups = [];
+  const rawNewItems = [];
+  const seenIds = new Set();
+
   for (const item of clientItems) {
-    if (!item || !item.id) continue;
+    if (!item || !item.id || seenIds.has(item.id)) continue;
     if (!watchlistRepository.getItem(item.id, userId)) {
+      seenIds.add(item.id);
       const sanitizedItem =
         item.isWatched && watchlistRepository.isBeforeReleaseDate(item)
           ? { ...item, isWatched: false, watchedAt: null }
-          : item;
-      watchlistRepository.addItem(sanitizedItem, userId);
-      added++;
-      if (
-        !item.bestQuality ||
-        item.bestQuality === 'Pending' ||
-        item.bestQuality === 'Pendente' ||
-        item.bestQuality === 'Checking...' ||
-        item.bestQuality === 'Verificando...'
-      ) {
-        checkMovieQuality(item.id, item.type || 'movie', item.name, item.year)
-          .then((q) => {
-            if (q) {
-              watchlistRepository.updateItem(
-                item.id,
-                buildQualityPatch(q, { includeLastChecked: false }),
-                userId
-              );
-            }
-          })
-          .catch(() => {});
+          : { ...item };
+      rawNewItems.push(sanitizedItem);
+    }
+  }
+
+  const cachedMap =
+    rawNewItems.length > 0 && typeof watchlistRepository.getCachedMovies === 'function'
+      ? await watchlistRepository.getCachedMovies(rawNewItems.map((i) => i.id))
+      : new Map();
+
+  for (const sanitizedItem of rawNewItems) {
+    const needsCheck =
+      !sanitizedItem.bestQuality ||
+      sanitizedItem.bestQuality === 'Pending' ||
+      sanitizedItem.bestQuality === 'Pendente' ||
+      sanitizedItem.bestQuality === 'Checking...' ||
+      sanitizedItem.bestQuality === 'Verificando...';
+
+    if (needsCheck) {
+      const cached = cachedMap.get(sanitizedItem.id);
+      if (cached && cached.isFresh) {
+        Object.assign(sanitizedItem, {
+          has1080pPlus: cached.has1080pPlus,
+          bestQuality: cached.bestQuality,
+          hasAtmos: cached.hasAtmos,
+          audioFormat: cached.audioFormat,
+          streamCount: cached.streamCount,
+          lastChecked: cached.lastChecked,
+          ...(cached.readyAt ? { readyAt: cached.readyAt } : {}),
+        });
+      } else {
+        pendingQualityLookups.push(sanitizedItem);
       }
     }
+  }
+
+  const added = rawNewItems.length;
+  if (added > 0) {
+    if (typeof watchlistRepository.addItemsBatch === 'function') {
+      await watchlistRepository.addItemsBatch(rawNewItems, userId);
+    } else {
+      for (const it of rawNewItems) await watchlistRepository.addItem(it, userId);
+    }
+  }
+
+  if (pendingQualityLookups.length > 0) {
+    Promise.all(
+      pendingQualityLookups.map((it) =>
+        qualityChecker
+          .checkMovieQuality(it.id, it.type || 'movie', it.name, it.year)
+          .then((q) => (q && !q.error ? { ...it, ...buildQualityPatch(q, { includeLastChecked: false }) } : null))
+          .catch(() => null)
+      )
+    )
+      .then((checked) => {
+        const valid = checked.filter(Boolean);
+        if (valid.length === 0) return;
+        if (typeof watchlistRepository.bulkUpsertMovies === 'function') {
+          return watchlistRepository.bulkUpsertMovies(valid);
+        }
+        return Promise.all(valid.map((v) => watchlistRepository.updateItem(v.id, v, userId)));
+      })
+      .catch(() => {});
   }
 
   if (added > 0 && baseUrl) {
@@ -445,15 +526,23 @@ async function importWatchlist({ authKey, userId, items, baseUrl }) {
     throw err;
   }
 
-  let addedCount = 0;
+  const sanitizedBatch = [];
   for (const item of items) {
     if (item && item.id && item.name) {
       const sanitizedItem =
         item.isWatched && watchlistRepository.isBeforeReleaseDate(item)
           ? { ...item, isWatched: false, watchedAt: null }
           : item;
-      watchlistRepository.addItem(sanitizedItem, userId);
-      addedCount++;
+      sanitizedBatch.push(sanitizedItem);
+    }
+  }
+
+  const addedCount = sanitizedBatch.length;
+  if (addedCount > 0) {
+    if (typeof watchlistRepository.addItemsBatch === 'function') {
+      await watchlistRepository.addItemsBatch(sanitizedBatch, userId);
+    } else {
+      for (const it of sanitizedBatch) await watchlistRepository.addItem(it, userId);
     }
   }
 
@@ -473,10 +562,8 @@ const watchlistOperationService = {
   listUserItems,
   searchMovieCatalog,
   getTrendingMovies,
-  getTopCommunityMovies,
   addMovieToWatchlist,
   recheckSingleMovie,
-  recheckAllMovies,
   removeMovie,
   toggleMovieWatched,
   syncWatchedHistory,

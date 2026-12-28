@@ -1,9 +1,10 @@
-import type { WatchlistItem } from '../models';
+import type { PopularReleaseItem, WatchlistItem } from '../models';
 import { getMovieComputedStatus } from './qualityAdapter';
 
 export type WatchlistTab = 'all' | 'ready' | 'unreleased' | 'pending' | 'watched';
 
 export type WatchlistSortOption =
+  | 'popularity_desc'
   | 'added_desc'
   | 'added_asc'
   | 'rating_desc'
@@ -28,6 +29,14 @@ export const DEFAULT_DASHBOARD_FILTERS: DashboardFilterState = {
   selectedAudio: 'all',
   includeWatchedInAll: true,
   sortBy: 'added_desc',
+};
+
+export const DEFAULT_POPULAR_FILTERS: DashboardFilterState = {
+  searchQuery: '',
+  selectedQuality: 'all',
+  selectedAudio: 'all',
+  includeWatchedInAll: true,
+  sortBy: 'popularity_desc',
 };
 
 export interface WatchlistFilterCriteria {
@@ -178,6 +187,18 @@ export function sortWatchlistItems(
         return (a.name || '').localeCompare(b.name || '');
       case 'title_desc':
         return (b.name || '').localeCompare(a.name || '');
+      case 'popularity_desc': {
+        const pa = Number((a as PopularReleaseItem).popularityScore || 0);
+        const pb = Number((b as PopularReleaseItem).popularityScore || 0);
+        if (pb !== pa) return pb - pa;
+        const ra = a.releaseDate ? new Date(a.releaseDate).getTime() : 0;
+        const rb = b.releaseDate ? new Date(b.releaseDate).getTime() : 0;
+        if (rb !== ra) return rb - ra;
+        const rta = parseFloat(String(a.imdbRating || '0')) || 0;
+        const rtb = parseFloat(String(b.imdbRating || '0')) || 0;
+        if (rtb !== rta) return rtb - rta;
+        return (a.name || '').localeCompare(b.name || '');
+      }
       case 'streams_desc':
         return (b.streamCount || 0) - (a.streamCount || 0);
       case 'added_desc':

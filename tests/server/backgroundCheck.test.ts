@@ -388,4 +388,46 @@ describe('Background quality check rotation & reliability', () => {
       else process.env.SUPABASE_URL = savedSupabaseUrl;
     }
   });
+
+  test('runBackgroundCheck batches movie writes into 1 bulkUpsertMovies call and 1 bulkMarkItemsNotified call across multiple users', async () => {
+    const { notificationOperationService } = require('../../server/services/notificationOperationService');
+    (notificationOperationService.notifyMovieReady as jest.Mock).mockResolvedValue({
+      sent: true,
+      notifiedAt: '2026-12-17T16:00:00.000Z',
+    });
+
+    db.bulkUpsertMovies = jest.fn().mockResolvedValue({ upsertedCount: 2 });
+    db.bulkMarkItemsNotified = jest.fn().mockResolvedValue({ updatedCount: 4 });
+
+    try {
+      db.getAllUsersItems.mockReturnValue([
+        { userId: 'u1', item: { id: 'tt0000101', name: 'Film 1', year: '2026', has1080pPlus: false, isWatched: false } },
+        { userId: 'u2', item: { id: 'tt0000101', name: 'Film 1', year: '2026', has1080pPlus: false, isWatched: false } },
+        { userId: 'u3', item: { id: 'tt0000101', name: 'Film 1', year: '2026', has1080pPlus: false, isWatched: false } },
+        { userId: 'u4', item: { id: 'tt0000102', name: 'Film 2', year: '2026', has1080pPlus: false, isWatched: false } },
+      ]);
+
+      checkMovieQuality.mockResolvedValue({
+        has1080pPlus: true,
+        isReady: true,
+        bestQuality: '4K UHD',
+        streamCount: 15,
+        checkedAt: '2026-12-17T16:00:00.000Z',
+      });
+
+      const summary = await runBackgroundCheck();
+
+      expect(checkMovieQuality).toHaveBeenCalledTimes(2);
+      expect(db.bulkUpsertMovies).toHaveBeenCalledTimes(1);
+      expect(db.bulkUpsertMovies.mock.calls[0][0]).toHaveLength(2);
+      expect(db.updateItem).not.toHaveBeenCalled();
+      expect(db.bulkMarkItemsNotified).toHaveBeenCalledTimes(1);
+      expect(db.bulkMarkItemsNotified.mock.calls[0][0]).toHaveLength(4);
+      expect(summary.bulkMoviesUpsertedCount).toBe(2);
+      expect(summary.notificationsSentCount).toBe(4);
+    } finally {
+      delete db.bulkUpsertMovies;
+      delete db.bulkMarkItemsNotified;
+    }
+  });
 });
