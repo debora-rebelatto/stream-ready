@@ -32,13 +32,12 @@ for (const [tsFile, jsFile] of Object.entries(mapping)) {
   let code = fs.readFileSync(tsPath, 'utf8');
 
   // Replace internal service import paths with lib relative paths
-  code = code
-    .replace(/from\s+['"]\.\/cinemetaService(?:\.ts)?['"]/g, "from './cinemeta'")
-    .replace(/from\s+['"]\.\/cryptoService(?:\.ts)?['"]/g, "from './crypto'")
-    .replace(/from\s+['"]\.\/qualityCheckerService(?:\.ts)?['"]/g, "from './qualityChecker'")
-    .replace(/from\s+['"]\.\/stremioAddonService(?:\.ts)?['"]/g, "from './stremioAddon'")
-    .replace(/from\s+['"]\.\/stremioAuthService(?:\.ts)?['"]/g, "from './stremioAuth'")
-    .replace(/from\s+['"]\.\/userDataService(?:\.ts)?['"]/g, "from './userData'");
+  for (const [mappedTsFile, mappedJsFile] of Object.entries(mapping)) {
+    const tsBase = mappedTsFile.replace(/\.ts$/, '');
+    const jsBase = mappedJsFile.replace(/\.js$/, '');
+    const importRegex = new RegExp(`from\\s+['"]\\./${tsBase}(?:\\.ts)?['"]`, 'g');
+    code = code.replace(importRegex, `from './${jsBase}'`);
+  }
 
   // Fix createRequire and relative imports for CommonJS output
   code = code
