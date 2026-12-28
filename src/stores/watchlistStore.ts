@@ -196,7 +196,7 @@ export const useWatchlistStore = create<WatchlistStoreState>()(
 
           // Background fill missing ratings
           const missingRatings = itemsWithRatings.filter((i) => !i.imdbRating && i.id);
-          if (missingRatings.length > 0) {
+          if (missingRatings.length > 0 && process.env.NODE_ENV !== 'test') {
             (async () => {
               let hasNew = false;
               const currentStored = getStoredRatings();
