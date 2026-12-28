@@ -25,13 +25,13 @@ export const CURATED_RECOMMENDED_MOVIES: RecommendedMovie[] = [
     id: 'tt34384661',
     name: 'Godzilla Minus Zero',
     year: '2026',
-    category: 'ready',
+    category: 'upcoming',
     poster: 'https://images.metahub.space/poster/medium/tt34384661/img.jpg',
     banner: 'https://images.metahub.space/background/medium/tt34384661/img.jpg',
     genres: ['Action', 'Adventure', 'Drama'],
-    imdbRating: '8.4',
-    qualityBadge: '1080p FHD',
-    isReady: true,
+    imdbRating: 'Upcoming',
+    qualityBadge: 'Coming Soon • Unreleased',
+    isReady: false,
     description:
       "Direct continuation of Takashi Yamazaki's Godzilla saga, following postwar Japan as a cataclysmic atomic menace reemerges from the ocean depths.",
   },
@@ -172,12 +172,17 @@ export function buildRecommendedList(
     }
 
     const computed = getMovieComputedStatus(userItem);
-    const hasGoodVideo =
-      computed.isReady || computed.qualityTier === '4k' || computed.qualityTier === '1080p';
+    const isReady = Boolean(computed.isReady);
+    const category: RecommendedMovie['category'] = isReady
+      ? 'ready'
+      : computed.isUnreleased
+        ? 'upcoming'
+        : 'in_theaters';
 
     return {
       ...curated,
-      isReady: hasGoodVideo,
+      isReady,
+      category,
       qualityBadge: computed.qualityLabel || curated.qualityBadge,
       isInWatchlist: true,
     };
