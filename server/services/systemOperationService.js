@@ -11,6 +11,7 @@ const {
   syncAddonUrlWithAccount,
   runBackgroundCheck,
 } = require('../utils/requestContext');
+const { getReleaseMetadata } = require('./releaseService');
 
 function getAdminSecurityConfig() {
   const requiresPassphrase = Boolean((process.env.ADMIN_SECRET_KEY || '').trim());
@@ -28,6 +29,7 @@ function getHealthStatus() {
     uptime: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
     supabase: userRepository.isSupabaseConfigured(),
+    release: getReleaseMetadata(),
   };
 }
 

@@ -1,0 +1,118 @@
+name: Release (Blue-Green Stage, Promote & Rollback)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Release action to perform'
+        required: true
+        default: 'blue-green-release'
+        type: choice
+        options:
+          - blue-green-release
+          - stage-only
+          - promote
+          - rollback
+      deployment_target:
+        description: 'Target deployment URL or ID (required for promote or rollback)'
+        required: false
+        default: ''
+        type: string
+
+env:
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  stage:
+    name: Verify & Stage Green Production Build
+    if: inputs.action == 'blue-green-release' || inputs.action == 'stage-only'
+    runs-on: ubuntu-latest
+    outputs:
+      staged_url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run bench:ci
+
+      - name: Install pinned Vercel CLI
+        run: npm install -g vercel@41
+
+      - name: Pull Vercel Production Environment
+        run: vercel pull --yes --environment=production
+
+      - name: Build Prebuilt Production Output
+        run: vercel build --prod
+
+      - name: Stage Green Production Deployment (No Traffic Shift)
+        id: deploy
+        run: |
+          URL=$(vercel deploy --prebuilt --prod --skip-domain --yes)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Staged Green URL: $URL"
+
+      - name: Run Post-Deploy Smoke Checks on Green Slot
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: node scripts/smoke.js "${{ steps.deploy.outputs.url }}"
+
+  promote:
+    name: Promote Green to Live Production
+    needs: [stage]
+    if: |
+      always() &&
+      (
+        (inputs.action == 'blue-green-release' && needs.stage.result == 'success') ||
+        (inputs.action == 'promote')
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install pinned Vercel CLI
+        run: npm install -g vercel@41
+
+      - name: Verify Target Before Promotion
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          TARGET="${{ inputs.deployment_target || needs.stage.outputs.staged_url }}"
+          if [ -z "$TARGET" ]; then
+            echo "Error: No deployment target URL provided."
+            exit 1
+          fi
+          if [[ "$TARGET" == http* ]]; then
+            node scripts/smoke.js "$TARGET"
+          fi
+          vercel promote "$TARGET" --yes
+
+  rollback:
+    name: Instant Production Rollback
+    if: inputs.action == 'rollback'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install pinned Vercel CLI
+        run: npm install -g vercel@41
+
+      - name: Execute Instant Zero-Rebuild Rollback
+        run: |
+          if [ -z "${{ inputs.deployment_target }}" ]; then
+            echo "Error: deployment_target URL or ID is required for rollback."
+            exit 1
+          fi
+          vercel rollback "${{ inputs.deployment_target }}" --yes

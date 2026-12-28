@@ -139,13 +139,44 @@ describe('HTTP Integration Suite (Real Express Server)', () => {
     jest.spyOn(db, 'isSupabaseConfigured').mockReturnValue(false);
   });
 
-  describe('Health Check', () => {
-    it('GET /health returns 200 with ok status', async () => {
+  describe('Health, Blue-Green & Canary Distribution Headers', () => {
+    it('GET /health returns 200 with release metadata and Blue-Green/Canary headers', async () => {
       const res = await request(baseUrl, 'GET', '/health');
       expect(res.status).toBe(200);
       expect(res.json.status).toBe('ok');
       expect(typeof res.json.uptime).toBe('number');
       expect(typeof res.json.timestamp).toBe('string');
+      expect(res.json.release).toMatchObject({
+        slot: 'green',
+        version: 'v1.0.0-int',
+        canaryPercent: 50,
+      });
+      expect(res.headers['x-release-slot']).toBe('green');
+      expect(res.headers['x-release-version']).toBe('v1.0.0-int');
+      expect(['canary', 'stable']).toContain(res.headers['x-canary-cohort']);
+
+      // Sticky canary cookie is set on first uncookied request when 0 < CANARY_PERCENT < 100
+      const setCookies = Array.isArray(res.headers['set-cookie'])
+        ? res.headers['set-cookie']
+        : [res.headers['set-cookie'] || ''];
+      expect(setCookies.some((c) => c.startsWith('sw_canary='))).toBe(true);
+    });
+
+    it('honors sticky sw_canary cookie and explicit X-Canary-Override header', async () => {
+      const stickyCanary = await request(baseUrl, 'GET', '/health', {
+        headers: { Cookie: 'sw_canary=1' },
+      });
+      expect(stickyCanary.headers['x-canary-cohort']).toBe('canary');
+
+      const stickyStable = await request(baseUrl, 'GET', '/health', {
+        headers: { Cookie: 'sw_canary=0' },
+      });
+      expect(stickyStable.headers['x-canary-cohort']).toBe('stable');
+
+      const forcedCanary = await request(baseUrl, 'GET', '/health', {
+        headers: { Cookie: 'sw_canary=0', 'X-Canary-Override': 'canary' },
+      });
+      expect(forcedCanary.headers['x-canary-cohort']).toBe('canary');
     });
   });
 
